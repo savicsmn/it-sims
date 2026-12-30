@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::career::xp::next_promotion_xp;
 use crate::i18n::Locale;
-use crate::incidents::{ActiveIncident, IncidentStatus};
+use crate::incidents::{ActiveIncident, DailyPlan, IncidentStatus};
 use crate::player::interact::InteractionState;
 use crate::player::touch::TouchControls;
 use crate::save::ActiveGame;
@@ -82,8 +82,8 @@ pub fn spawn_hud(mut commands: Commands) {
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    left: px(14),
-                    top: px(12),
+                    left: px(18),
+                    top: px(14),
                     width: px(320),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(2),
@@ -137,8 +137,8 @@ pub fn spawn_hud(mut commands: Commands) {
             // Tombol kanan atas: Peta dan Jeda.
             root.spawn((Node {
                 position_type: PositionType::Absolute,
-                right: px(14),
-                top: px(12),
+                right: px(18),
+                top: px(14),
                 flex_direction: FlexDirection::Row,
                 column_gap: px(8),
                 ..default()
@@ -207,8 +207,8 @@ pub fn spawn_hud(mut commands: Commands) {
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    right: px(22),
-                    bottom: px(26),
+                    right: px(26),
+                    bottom: px(30),
                     ..default()
                 },
                 children![theme::button_i18n(
@@ -257,6 +257,8 @@ pub fn refresh_hud(
     game: Res<ActiveGame>,
     clock: Res<ShiftClock>,
     incident: Res<ActiveIncident>,
+    plan: Res<DailyPlan>,
+    mut cache: Local<Option<(u64, String)>>,
     interaction: Res<InteractionState>,
     state: Res<State<GameState>>,
     phase: Res<State<ShiftPhase>>,
@@ -282,6 +284,46 @@ pub fn refresh_hud(
         return;
     }
 
+    // Event-driven HUD (skill game-ui-ux + syarat ringan): teks hanya
+    // dibangun ulang saat nilai yang tampil berubah (jam/SLA per detik,
+    // XP/reputasi/uang/task saat berubah), bukan tiap frame. Ini memangkas
+    // alokasi String per frame di HP kentang.
+    let signature = {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |v: u64| {
+            h ^= v;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        };
+        mix(u64::from(clock.game_minute()));
+        mix(clock.remaining().ceil() as u64);
+        mix(u64::from(clock.night));
+        mix(u64::from(game.data.day));
+        mix(u64::from(game.data.xp));
+        mix(game.data.reputation as u64);
+        mix(u64::from(game.data.money));
+        mix(incident.sla_remaining.ceil() as u64);
+        mix(incident.status as u64);
+        mix(u64::from(plan.done));
+        mix(u64::from(plan.total()));
+        mix(u64::from(interaction.router_in_range));
+        mix(u64::from(*overlay == ActiveOverlay::None));
+        mix(if toast.remaining > 0.0 { 1 } else { 0 });
+        h
+    };
+    let cache_key = format!(
+        "{}|{:?}|{}",
+        locale.lang.code(),
+        incident.definition_id,
+        toast.message
+    );
+    if let Some((old_sig, old_key)) = &*cache
+        && *old_sig == signature
+        && *old_key == cache_key
+    {
+        return;
+    }
+    *cache = Some((signature, cache_key));
+
     let data = &game.data;
     let day_line = locale.t_params("hud.day", &[("day", data.day.to_string())]);
     let time_line = locale.t_params(
@@ -306,14 +348,36 @@ pub fn refresh_hud(
     let rep_line = locale.t_params("hud.reputation", &[("value", data.reputation.to_string())]);
     let money_line = locale.t_params("hud.money", &[("money", format_rupiah(data.money))]);
 
+    let progress = locale.t_params(
+        "hud.task_progress",
+        &[
+            ("done", plan.done.to_string()),
+            ("total", plan.total().to_string()),
+        ],
+    );
     let alert_line = match incident.status {
         IncidentStatus::Active => {
-            let kind = incident.kind.expect("insiden aktif punya jenis");
+            let (title, summary) = match incident.definition() {
+                Some(def) => (locale.t(&def.title_key()), locale.t(&def.summary_key())),
+                None => (locale.t("hud.alert_label"), String::new()),
+            };
+            let hint = incident
+                .action
+                .map(|action| locale.t(action.hint_key()))
+                .unwrap_or_default();
+            let vars = incident
+                .variables
+                .as_ref()
+                .map(|v| format!("{} - {} - VLAN {}", v.customer, v.subnet, v.vlan))
+                .unwrap_or_default();
             format!(
-                "{} - {}\n{} - {}",
+                "{} | {} - {}\n{}\n{}\n{} - {}",
+                progress,
                 locale.t("hud.alert_label"),
-                locale.t(kind.title_key()),
-                locale.t(kind.summary_key()),
+                title,
+                summary,
+                vars,
+                hint,
                 locale.t_params(
                     "hud.alert_sla",
                     &[(
@@ -323,9 +387,25 @@ pub fn refresh_hud(
                 )
             )
         }
-        IncidentStatus::Resolved => locale.t("hud.alert_resolved"),
-        IncidentStatus::Failed => locale.t("hud.alert_failed"),
-        IncidentStatus::Inactive => locale.t("hud.alert_none"),
+        IncidentStatus::Resolved | IncidentStatus::Failed | IncidentStatus::Inactive => {
+            match plan.next_pending() {
+                Some(next) => format!(
+                    "{} | {}",
+                    progress,
+                    locale.t_params(
+                        "hud.task_waiting",
+                        &[(
+                            "time",
+                            crate::shift::clock::format_game_time(&ShiftClock {
+                                elapsed: next.spawn_at_secs,
+                                night: plan.night,
+                            })
+                        )]
+                    )
+                ),
+                None => format!("{} | {}", progress, locale.t("hud.alert_none")),
+            }
+        }
     };
 
     let prompt_line = if interaction.router_in_range && *overlay == ActiveOverlay::None {

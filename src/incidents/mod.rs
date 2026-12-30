@@ -1,7 +1,7 @@
 //! Generator task harian ter-seed dan definisi insiden.
 //!
-//! Milestone 1 membatasi diri pada satu insiden config bebas (DNS salah)
-//! dengan SLA. Pool lengkap dan generator berbasis RON menyusul M3.
+//! Milestone 3: pool insiden Junior+Engineer dan task rutin dari
+//! `assets/data/incidents.ron`, generator harian ter-seed, SLA per task.
 
 use bevy::prelude::*;
 
@@ -9,8 +9,13 @@ pub mod definitions;
 pub mod generator;
 pub mod sla;
 
-pub use definitions::{IncidentKind, Priority};
-pub use generator::incident_for_day;
+pub use definitions::{
+    IncidentDefinition, IncidentKind, Priority, TaskAction, definition, definitions, pool_for_rank,
+};
+pub use generator::{
+    DailyPlan, PlannedTask, SimShift, TaskVariables, activate_task, generate_plan,
+    incident_for_day, seed_for, simulate_shifts,
+};
 pub use sla::format_mmss;
 
 /// Status siklus hidup insiden aktif.
@@ -23,10 +28,18 @@ pub enum IncidentStatus {
     Failed,
 }
 
-/// Satu insiden yang sedang berjalan dalam shift.
+/// Satu task/insiden yang sedang berjalan dalam shift.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct ActiveIncident {
     pub kind: Option<IncidentKind>,
+    /// ID definisi task M3 (mis. `dns_misconfig`, `check_dashboard`).
+    pub definition_id: Option<String>,
+    pub action: Option<TaskAction>,
+    pub priority: Priority,
+    pub base_xp: u32,
+    pub rep_resolve: i32,
+    pub rep_fail: i32,
+    pub variables: Option<TaskVariables>,
     pub status: IncidentStatus,
     pub sla_total: f32,
     pub sla_remaining: f32,
@@ -36,6 +49,13 @@ impl Default for ActiveIncident {
     fn default() -> Self {
         Self {
             kind: None,
+            definition_id: None,
+            action: None,
+            priority: Priority::Rendah,
+            base_xp: 0,
+            rep_resolve: 0,
+            rep_fail: 0,
+            variables: None,
             status: IncidentStatus::Inactive,
             sla_total: 0.0,
             sla_remaining: 0.0,
@@ -44,14 +64,46 @@ impl Default for ActiveIncident {
 }
 
 impl ActiveIncident {
-    /// Mulai insiden baru dengan SLA penuh.
+    /// Mulai insiden baru dengan SLA penuh (kompatibilitas M1).
     pub fn begin(kind: IncidentKind, sla_secs: f32) -> Self {
         Self {
             kind: Some(kind),
+            definition_id: Some(kind.id().to_string()),
+            action: Some(TaskAction::Config),
+            priority: kind.priority(),
+            base_xp: kind.base_xp(),
+            rep_resolve: 2,
+            rep_fail: -4,
+            variables: None,
             status: IncidentStatus::Active,
             sla_total: sla_secs,
             sla_remaining: sla_secs,
         }
+    }
+
+    /// Mulai task M3 dari definisinya.
+    pub fn begin_task(def: &IncidentDefinition, sla_secs: f32, variables: TaskVariables) -> Self {
+        Self {
+            kind: Some(if def.id == "dns_misconfig" {
+                IncidentKind::DnsMisconfig
+            } else {
+                IncidentKind::Other
+            }),
+            definition_id: Some(def.id.clone()),
+            action: Some(def.action),
+            priority: def.priority,
+            base_xp: def.base_xp,
+            rep_resolve: def.rep_resolve,
+            rep_fail: def.rep_fail,
+            variables: Some(variables),
+            status: IncidentStatus::Active,
+            sla_total: sla_secs,
+            sla_remaining: sla_secs,
+        }
+    }
+
+    pub fn definition(&self) -> Option<&'static IncidentDefinition> {
+        self.definition_id.as_deref().and_then(definition)
     }
 
     pub fn is_active(&self) -> bool {
@@ -104,6 +156,7 @@ pub struct IncidentsPlugin;
 
 impl Plugin for IncidentsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ActiveIncident>();
+        app.init_resource::<ActiveIncident>()
+            .init_resource::<DailyPlan>();
     }
 }

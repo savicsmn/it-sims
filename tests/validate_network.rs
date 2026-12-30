@@ -34,6 +34,7 @@ fn cidr(text: &str) -> Ipv4Cidr {
 }
 
 /// Helper: bangun topologi sehat lalu ganti subnet LAN & VLAN ke nilai bebas.
+#[allow(clippy::too_many_arguments)]
 fn reconfigure_lan(
     state: &mut NetworkState,
     router_ip: &str,

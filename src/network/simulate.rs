@@ -242,10 +242,10 @@ fn find_path(
             let (a, b) = (&win[0], &win[1]);
             if let Some(link) = state.link_between(a, b) {
                 if link.status == LinkStatus::Down {
-                    return (path, Some(PingFailReason::LinkDown), a.clone());
+                    return (path.clone(), Some(PingFailReason::LinkDown), a.clone());
                 }
                 if !link_vlan_ok(state, link) {
-                    return (path, Some(PingFailReason::VlanMismatch), a.clone());
+                    return (path.clone(), Some(PingFailReason::VlanMismatch), a.clone());
                 }
             }
         }

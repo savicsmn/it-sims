@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::Lang;
 
 /// Versi format save saat ini. Wajib dinaikkan bila struktur berubah.
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 /// Jumlah slot simpan minimal sesuai SPESIFIKASI-AI.md Bagian 14.
 pub const MAX_SLOTS: usize = 5;
@@ -19,6 +19,14 @@ pub enum CareerPath {
     #[default]
     Noc,
     OfficeIt,
+}
+
+/// Satu catatan penyelesaian task untuk pengulangan XP 7 hari (M3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskHistoryEntry {
+    pub definition_id: String,
+    pub day: u32,
+    pub resolved: bool,
 }
 
 /// Data satu slot karakter yang disimpan ke JSON.
@@ -51,6 +59,15 @@ pub struct SaveData {
     pub shifts_worked: u32,
     #[serde(default)]
     pub incidents_resolved: u32,
+    /// Riwayat task 14 hari terakhir (pengulangan XP + variasi generator).
+    #[serde(default)]
+    pub task_history: Vec<TaskHistoryEntry>,
+    /// ID alat pribadi yang sudah dibeli dari gaji (upgrade alat M3).
+    #[serde(default)]
+    pub owned_tools: Vec<String>,
+    /// Berapa kali karakter pernah dipecat (reputasi 0).
+    #[serde(default)]
+    pub fired_count: u32,
 }
 
 impl Default for SaveData {
@@ -71,6 +88,9 @@ impl Default for SaveData {
             saved_at: 0,
             shifts_worked: 0,
             incidents_resolved: 0,
+            task_history: Vec::new(),
+            owned_tools: Vec::new(),
+            fired_count: 0,
         }
     }
 }
@@ -84,6 +104,36 @@ impl SaveData {
             language,
             ..Self::default()
         }
+    }
+
+    /// Catat hasil task dan buang riwayat lebih tua dari 14 hari.
+    pub fn record_task(&mut self, definition_id: &str, resolved: bool) {
+        let day = self.day;
+        self.task_history.push(TaskHistoryEntry {
+            definition_id: definition_id.to_string(),
+            day,
+            resolved,
+        });
+        self.task_history
+            .retain(|h| day.saturating_sub(h.day) <= 14);
+    }
+
+    /// Pengulangan task jenis sama yang berhasil dalam 7 hari terakhir.
+    pub fn repeat_count(&self, definition_id: &str) -> u32 {
+        self.task_history
+            .iter()
+            .filter(|h| {
+                h.definition_id == definition_id
+                    && h.resolved
+                    && self.day.saturating_sub(h.day) <= 7
+            })
+            .count() as u32
+    }
+
+    pub fn has_done_task(&self, definition_id: &str) -> bool {
+        self.task_history
+            .iter()
+            .any(|h| h.definition_id == definition_id && h.resolved)
     }
 
     /// Perbarui cap waktu sebelum menulis ke disk.

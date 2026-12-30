@@ -87,7 +87,7 @@ pub fn build_app() -> App {
         .add_plugins(I18nPlugin)
         .add_plugins(SavePlugin)
         .add_plugins(SettingsPlugin)
-        .add_plugins(CareerPluginMarker)
+        .add_plugins(career::CareerPlugin)
         .add_plugins(network::NetworkPlugin)
         .add_plugins(DevicesPlugin)
         .add_plugins(WorldPlugin)
@@ -106,12 +106,6 @@ pub fn build_app() -> App {
     app.insert_resource(bevy::winit::WinitSettings::mobile());
 
     app
-}
-
-/// Penanda plugin karier (sistem aktual menyusul M3).
-struct CareerPluginMarker;
-impl Plugin for CareerPluginMarker {
-    fn build(&self, _app: &mut App) {}
 }
 
 /// Entry point bersama desktop dan Android (via `#[bevy_main]`).
