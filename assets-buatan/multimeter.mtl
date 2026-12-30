@@ -1,0 +1,213 @@
+newmtl body_kabelpro
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/plastic_white.png
+map_Pr textures/plastic_white_rm.png
+norm textures/plastic_white_n.png
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl gloss_black
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.220
+Pm 0.100
+Ns 156.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl port_black
+Kd 0.020 0.020 0.030
+Ke 0.000 0.000 0.000
+Pr 0.700
+Pm 0.000
+Ns 60.0
+illum 2
+
+newmtl screen_kabelpro_6618
+Kd 1.000 1.000 1.000
+Ke 0.220 0.320 0.380
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+map_Kd textures/screen_kabelpro_6618.png
+
+newmtl accent_kabelpro
+Kd 0.950 0.750 0.050
+Ke 0.000 0.000 0.000
+Pr 0.450
+Pm 0.000
+Ns 110.0
+illum 2
+
+newmtl keycap
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl label_kabelpro-kp-mm87
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_kabelpro-kp-mm87.png
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl rubber
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.920
+Pm 0.000
+Ns 16.0
+illum 2
+map_Kd textures/rubber.png
+map_Pr textures/rubber_rm.png
+norm textures/rubber_n.png
+
+newmtl body_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.100
+Ns 90.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl silk_OFF_21767
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OFF_21767.png
+d 0.999
+
+newmtl silk_V_39547
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_V_39547.png
+d 0.999
+
+newmtl silk_mV_44485
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_mV_44485.png
+d 0.999
+
+newmtl silk_OHM_90759
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OHM_90759.png
+d 0.999
+
+newmtl silk_A_62997
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_A_62997.png
+d 0.999
+
+newmtl silk_CONT_54223
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_CONT_54223.png
+d 0.999
+
+newmtl led_red
+Kd 0.900 0.120 0.100
+Ke 0.950 0.100 0.080
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl port_blue
+Kd 0.050 0.250 0.750
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl silk_COM___V_OHM___A___mA_83922
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_COM___V_OHM___A___mA_83922.png
+d 0.999
+
+newmtl cable_black
+Kd 0.080 0.080 0.090
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl steel
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.280
+Pm 0.920
+Ns 144.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+

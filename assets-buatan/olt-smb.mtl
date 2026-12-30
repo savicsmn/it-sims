@@ -1,0 +1,250 @@
+newmtl body_zetia
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.440
+Pm 0.350
+Ns 112.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl accent_zetia
+Kd 0.000 0.650 0.550
+Ke 0.000 0.000 0.000
+Pr 0.400
+Pm 0.100
+Ns 120.0
+illum 2
+
+newmtl metal
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.340
+Pm 0.880
+Ns 132.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl steel
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.280
+Pm 0.920
+Ns 144.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl port_black
+Kd 0.020 0.020 0.030
+Ke 0.000 0.000 0.000
+Pr 0.700
+Pm 0.000
+Ns 60.0
+illum 2
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl port_green
+Kd 0.050 0.550 0.250
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl label
+Kd 0.960 0.960 0.940
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl fiber_yellow
+Kd 0.980 0.850 0.150
+Ke 0.000 0.000 0.000
+Pr 0.450
+Pm 0.000
+Ns 110.0
+illum 2
+
+newmtl led_red
+Kd 0.900 0.120 0.100
+Ke 0.950 0.100 0.080
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl led_green
+Kd 0.100 0.900 0.300
+Ke 0.100 0.950 0.300
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl silk_PON_2_4_6_8_63491
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_PON_2_4_6_8_63491.png
+d 0.999
+
+newmtl port_grey
+Kd 0.450 0.470 0.500
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl silk_UPLINK1_11622
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_UPLINK1_11622.png
+d 0.999
+
+newmtl silk_UPLINK2_51222
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_UPLINK2_51222.png
+d 0.999
+
+newmtl body_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.100
+Ns 90.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl body_grey
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.500
+Pm 0.350
+Ns 100.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl accent_rackpro
+Kd 0.350 0.550 0.950
+Ke 0.000 0.000 0.000
+Pr 0.400
+Pm 0.150
+Ns 120.0
+illum 2
+
+newmtl silk_PSU_OK_52480
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_PSU_OK_52480.png
+d 0.999
+
+newmtl gold
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.300
+Pm 0.900
+Ns 140.0
+illum 2
+map_Kd textures/gold_pins.png
+map_Pr textures/gold_pins_rm.png
+norm textures/gold_pins_n.png
+
+newmtl silk_CONSOLE_8039
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_CONSOLE_8039.png
+d 0.999
+
+newmtl port_blue
+Kd 0.050 0.250 0.750
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl silk_USB_27771
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_USB_27771.png
+d 0.999
+
+newmtl led_cyan
+Kd 0.100 0.800 0.900
+Ke 0.050 0.750 0.900
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl led_amber
+Kd 0.950 0.600 0.050
+Ke 0.950 0.550 0.050
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl label_zetia-zx-olt8
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_zetia-zx-olt8.png
+

@@ -1,0 +1,113 @@
+newmtl body_rackpro
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.550
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl cable_blue
+Kd 0.080 0.300 0.800
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl silk_CAT6_305m_83863
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_CAT6_305m_83863.png
+d 0.999
+
+newmtl body_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.100
+Ns 90.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl fiber_yellow
+Kd 0.980 0.850 0.150
+Ke 0.000 0.000 0.000
+Pr 0.450
+Pm 0.000
+Ns 110.0
+illum 2
+
+newmtl silk_FIBER_SM_58984
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_FIBER_SM_58984.png
+d 0.999
+
+newmtl label
+Kd 0.960 0.960 0.940
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl gold
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.300
+Pm 0.900
+Ns 140.0
+illum 2
+map_Kd textures/gold_pins.png
+map_Pr textures/gold_pins_rm.png
+norm textures/gold_pins_n.png
+
+newmtl cable_yellow
+Kd 0.960 0.780 0.100
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl cable_grey
+Kd 0.550 0.570 0.600
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl label_rackpro-rp-kabel-kit
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_rackpro-rp-kabel-kit.png
+

@@ -1,0 +1,131 @@
+newmtl body_seratpro
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.500
+Pm 0.050
+Ns 100.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl accent_seratpro
+Kd 0.900 0.200 0.200
+Ke 0.000 0.000 0.000
+Pr 0.450
+Pm 0.000
+Ns 110.0
+illum 2
+
+newmtl rubber
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.920
+Pm 0.000
+Ns 16.0
+illum 2
+map_Kd textures/rubber.png
+map_Pr textures/rubber_rm.png
+norm textures/rubber_n.png
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl metal
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.340
+Pm 0.880
+Ns 132.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl port_black
+Kd 0.020 0.020 0.030
+Ke 0.000 0.000 0.000
+Pr 0.700
+Pm 0.000
+Ns 60.0
+illum 2
+
+newmtl label_seratpro-sp-spl4
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_seratpro-sp-spl4.png
+
+newmtl port_green
+Kd 0.050 0.550 0.250
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl label
+Kd 0.960 0.960 0.940
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl fiber_yellow
+Kd 0.980 0.850 0.150
+Ke 0.000 0.000 0.000
+Pr 0.450
+Pm 0.000
+Ns 110.0
+illum 2
+
+newmtl silk_IN_PON_87870
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_IN_PON_87870.png
+d 0.999
+
+newmtl silk_OUT_1_2_3_4_52996
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_1_2_3_4_52996.png
+d 0.999
+
+newmtl silk_IL_TIPIKAL_7_2_dB_20477
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_IL_TIPIKAL_7_2_dB_20477.png
+d 0.999
+

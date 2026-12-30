@@ -1,0 +1,216 @@
+newmtl body_wahwei
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.480
+Pm 0.250
+Ns 104.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl body_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.100
+Ns 90.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl accent_wahwei
+Kd 0.100 0.620 0.300
+Ke 0.000 0.000 0.000
+Pr 0.400
+Pm 0.050
+Ns 120.0
+illum 2
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl metal
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.340
+Pm 0.880
+Ns 132.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl steel
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.280
+Pm 0.920
+Ns 144.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl port_black
+Kd 0.020 0.020 0.030
+Ke 0.000 0.000 0.000
+Pr 0.700
+Pm 0.000
+Ns 60.0
+illum 2
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl port_green
+Kd 0.050 0.550 0.250
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl label
+Kd 0.960 0.960 0.940
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl fiber_yellow
+Kd 0.980 0.850 0.150
+Ke 0.000 0.000 0.000
+Pr 0.450
+Pm 0.000
+Ns 110.0
+illum 2
+
+newmtl led_green
+Kd 0.100 0.900 0.300
+Ke 0.100 0.950 0.300
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl silk_PON1___PON2___PON3___PON4___PON5___PON6___PON7___67523
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_PON1___PON2___PON3___PON4___PON5___PON6___PON7___67523.png
+d 0.999
+
+newmtl silk_PON9__PON10_PON11_PON12_PON13_PON14_PON15_PON16_45731
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_PON9__PON10_PON11_PON12_PON13_PON14_PON15_PON16_45731.png
+d 0.999
+
+newmtl port_grey
+Kd 0.450 0.470 0.500
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl silk_10G1_3066
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_10G1_3066.png
+d 0.999
+
+newmtl silk_10G2_87344
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_10G2_87344.png
+d 0.999
+
+newmtl silk_10G3_55530
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_10G3_55530.png
+d 0.999
+
+newmtl screen_wahwei_8090
+Kd 1.000 1.000 1.000
+Ke 0.220 0.320 0.380
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+map_Kd textures/screen_wahwei_8090.png
+
+newmtl body_grey
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.500
+Pm 0.350
+Ns 100.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl accent_rackpro
+Kd 0.350 0.550 0.950
+Ke 0.000 0.000 0.000
+Pr 0.400
+Pm 0.150
+Ns 120.0
+illum 2
+
+newmtl silk_PSU_OK_52480
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_PSU_OK_52480.png
+d 0.999
+
+newmtl label_wahwei-ma5616t
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_wahwei-ma5616t.png
+

@@ -1,0 +1,80 @@
+newmtl fabric_mesh
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.850
+Pm 0.000
+Ns 30.0
+illum 2
+map_Kd textures/fabric.png
+map_Pr textures/fabric_rm.png
+norm textures/fabric_n.png
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl body_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.100
+Ns 90.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl accent_teknokit
+Kd 0.150 0.700 0.850
+Ke 0.000 0.000 0.000
+Pr 0.450
+Pm 0.050
+Ns 110.0
+illum 2
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl rubber
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.920
+Pm 0.000
+Ns 16.0
+illum 2
+map_Kd textures/rubber.png
+map_Pr textures/rubber_rm.png
+norm textures/rubber_n.png
+
+newmtl steel
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.280
+Pm 0.920
+Ns 144.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl label_teknokit-tk-chair-pro
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_teknokit-tk-chair-pro.png
+

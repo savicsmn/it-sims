@@ -1,0 +1,147 @@
+newmtl body_tepilink
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.000
+Ns 116.0
+illum 2
+map_Kd textures/plastic_white.png
+map_Pr textures/plastic_white_rm.png
+norm textures/plastic_white_n.png
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl accent_tepilink
+Kd 0.000 0.620 0.660
+Ke 0.000 0.000 0.000
+Pr 0.400
+Pm 0.050
+Ns 120.0
+illum 2
+
+newmtl rubber
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.920
+Pm 0.000
+Ns 16.0
+illum 2
+map_Kd textures/rubber.png
+map_Pr textures/rubber_rm.png
+norm textures/rubber_n.png
+
+newmtl port_black
+Kd 0.020 0.020 0.030
+Ke 0.000 0.000 0.000
+Pr 0.700
+Pm 0.000
+Ns 60.0
+illum 2
+
+newmtl port_grey
+Kd 0.450 0.470 0.500
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl gold
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.300
+Pm 0.900
+Ns 140.0
+illum 2
+map_Kd textures/gold_pins.png
+map_Pr textures/gold_pins_rm.png
+norm textures/gold_pins_n.png
+
+newmtl led_green
+Kd 0.100 0.900 0.300
+Ke 0.100 0.950 0.300
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl led_amber
+Kd 0.950 0.600 0.050
+Ke 0.950 0.550 0.050
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl silk_1________2________3________4________5________6___96796
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_1________2________3________4________5________6___96796.png
+d 0.999
+
+newmtl silk_PWR_LINK_26898
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_PWR_LINK_26898.png
+d 0.999
+
+newmtl label_tepilink-sg108
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_tepilink-sg108.png
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl silk_TEPILINK_62637
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_TEPILINK_62637.png
+d 0.999
+
+newmtl label
+Kd 0.960 0.960 0.940
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl cable_yellow
+Kd 0.960 0.780 0.100
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+

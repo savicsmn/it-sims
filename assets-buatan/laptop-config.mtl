@@ -1,0 +1,152 @@
+newmtl body_teknokit
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.480
+Pm 0.150
+Ns 104.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl keycap
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/plastic_dark.png
+map_Pr textures/plastic_dark_rm.png
+norm textures/plastic_dark_n.png
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl silk_TEKNOKIT_41466
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_TEKNOKIT_41466.png
+d 0.999
+
+newmtl screen_dark
+Kd 0.030 0.080 0.120
+Ke 0.020 0.100 0.160
+Pr 0.250
+Pm 0.100
+Ns 150.0
+illum 2
+
+newmtl port_black
+Kd 0.020 0.020 0.030
+Ke 0.000 0.000 0.000
+Pr 0.700
+Pm 0.000
+Ns 60.0
+illum 2
+
+newmtl screen_teknokit_3632
+Kd 1.000 1.000 1.000
+Ke 0.220 0.320 0.380
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+map_Kd textures/screen_teknokit_3632.png
+
+newmtl led_cyan
+Kd 0.100 0.800 0.900
+Ke 0.050 0.750 0.900
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl port_blue
+Kd 0.050 0.250 0.750
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl port_grey
+Kd 0.450 0.470 0.500
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl gold
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.300
+Pm 0.900
+Ns 140.0
+illum 2
+map_Kd textures/gold_pins.png
+map_Pr textures/gold_pins_rm.png
+norm textures/gold_pins_n.png
+
+newmtl led_green
+Kd 0.100 0.900 0.300
+Ke 0.100 0.950 0.300
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl led_amber
+Kd 0.950 0.600 0.050
+Ke 0.950 0.550 0.050
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl label
+Kd 0.960 0.960 0.940
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
+newmtl cable_blue
+Kd 0.080 0.300 0.800
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+
+newmtl label_teknokit-tk-book-14
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_teknokit-tk-book-14.png
+

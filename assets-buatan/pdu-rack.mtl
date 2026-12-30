@@ -1,0 +1,197 @@
+newmtl body_rackpro
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.550
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl vent
+Kd 0.040 0.040 0.050
+Ke 0.000 0.000 0.000
+Pr 0.800
+Pm 0.000
+Ns 40.0
+illum 2
+
+newmtl accent_rackpro
+Kd 0.350 0.550 0.950
+Ke 0.000 0.000 0.000
+Pr 0.400
+Pm 0.150
+Ns 120.0
+illum 2
+
+newmtl port_black
+Kd 0.020 0.020 0.030
+Ke 0.000 0.000 0.000
+Pr 0.700
+Pm 0.000
+Ns 60.0
+illum 2
+
+newmtl screen_rackpro_728
+Kd 1.000 1.000 1.000
+Ke 0.220 0.320 0.380
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+map_Kd textures/screen_rackpro_728.png
+
+newmtl led_red
+Kd 0.900 0.120 0.100
+Ke 0.950 0.100 0.080
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl silk_BREAKER_76012
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_BREAKER_76012.png
+d 0.999
+
+newmtl metal
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.340
+Pm 0.880
+Ns 132.0
+illum 2
+map_Kd textures/metal_brushed.png
+map_Pr textures/metal_brushed_rm.png
+norm textures/metal_brushed_n.png
+
+newmtl silk_OUT_1_IEC_44783
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_1_IEC_44783.png
+d 0.999
+
+newmtl led_green
+Kd 0.100 0.900 0.300
+Ke 0.100 0.950 0.300
+Pr 0.350
+Pm 0.000
+Ns 130.0
+illum 2
+
+newmtl silk_OUT_2_IEC_47965
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_2_IEC_47965.png
+d 0.999
+
+newmtl silk_OUT_3_IEC_41166
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_3_IEC_41166.png
+d 0.999
+
+newmtl silk_OUT_4_IEC_99610
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_4_IEC_99610.png
+d 0.999
+
+newmtl silk_OUT_5_IEC_47188
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_5_IEC_47188.png
+d 0.999
+
+newmtl silk_OUT_6_IEC_12223
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_6_IEC_12223.png
+d 0.999
+
+newmtl silk_OUT_7_IEC_92248
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_7_IEC_92248.png
+d 0.999
+
+newmtl led_off
+Kd 0.160 0.200 0.180
+Ke 0.000 0.000 0.000
+Pr 0.500
+Pm 0.000
+Ns 100.0
+illum 2
+
+newmtl silk_OUT_8_IEC_71364
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+map_Kd textures/silk_OUT_8_IEC_71364.png
+d 0.999
+
+newmtl label_rackpro-rp-pdu8
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.550
+Pm 0.000
+Ns 90.0
+illum 2
+map_Kd textures/label_rackpro-rp-pdu8.png
+
+newmtl metal_dark
+Kd 1.000 1.000 1.000
+Ke 0.000 0.000 0.000
+Pr 0.420
+Pm 0.850
+Ns 116.0
+illum 2
+map_Kd textures/metal_dark.png
+map_Pr textures/metal_dark_rm.png
+norm textures/metal_dark_n.png
+
+newmtl cable_black
+Kd 0.080 0.080 0.090
+Ke 0.000 0.000 0.000
+Pr 0.600
+Pm 0.000
+Ns 80.0
+illum 2
+
