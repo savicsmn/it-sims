@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      SKIP_ANDROID: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Setup dependensi
+        run: bash scripts/setup.sh
+
+      - name: Format, clippy, test
+        run: bash scripts/test.sh

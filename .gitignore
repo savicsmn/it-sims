@@ -1,0 +1,16 @@
+/target
+**/*.rs.bk
+.DS_Store
+
+# Rahasia/keystore tidak boleh masuk repo (SPESIFIKASI-AI.md Bagian 2 aturan 10).
+*.keystore
+*.jks
+.env
+.env.*
+!.env.example
+
+# Proyek Android lokal
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
