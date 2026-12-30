@@ -678,6 +678,14 @@ impl NetworkState {
         internet.device_model = "ISP-CORE".into();
         internet.pos_x = 0.08;
         internet.pos_y = 0.25;
+        // Node internet adalah hulu, bukan perangkat terbatas: kapasitasnya
+        // harus di atas total trafik topologi agar topologi sehat lulus
+        // validasi DEVICE_CAPACITY.
+        internet.capacity = NodeCapacity {
+            max_clients: 100_000,
+            max_ports: 1024,
+            max_throughput_mbps: 100_000,
+        };
         internet
             .dns_records
             .insert("intranet.sims".into(), INTRANET_IP);

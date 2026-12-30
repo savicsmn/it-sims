@@ -8,11 +8,21 @@ pub mod reputation;
 pub mod salary;
 pub mod xp;
 
-/// Plugin karier. Milestone 1 belum memiliki sistem ECS sendiri; aturan
-/// karier dipakai oleh `ShiftPlugin` dan UI. Event `XpGained` dan
-/// `ReputationChanged` ditambahkan saat M3 membutuhkan pendengar.
+/// Event XP bertambah (HUD/toast bisa mendengarkan tanpa polling).
+#[derive(Message, Debug, Clone, Copy)]
+pub struct XpGained(pub u32);
+
+/// Event reputasi berubah.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct ReputationChanged(pub i32);
+
+/// Plugin karier M3: event XP/reputasi. Aturan murni ada di submodul dan
+/// diterapkan oleh `ShiftPlugin` saat task selesai/gagal.
 pub struct CareerPlugin;
 
 impl Plugin for CareerPlugin {
-    fn build(&self, _app: &mut App) {}
+    fn build(&self, app: &mut App) {
+        app.add_message::<XpGained>()
+            .add_message::<ReputationChanged>();
+    }
 }

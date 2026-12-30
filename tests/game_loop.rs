@@ -117,7 +117,8 @@ fn full_shift_flow_resolves_dns_incident_and_recap() {
         ShiftPhase::Briefing
     );
 
-    // Mulai shift -> fase Working, insiden DNS aktif dengan config rusak.
+    // Mulai shift -> fase Working. M3: task pertama cek dashboard rutin,
+    // insiden pertama hari pertama adalah DNS salah (spawn detik ke-20).
     push(&mut app, UiAction::ShiftStart);
     assert_eq!(
         *app.world().resource::<State<ShiftPhase>>().get(),
@@ -125,6 +126,18 @@ fn full_shift_flow_resolves_dns_incident_and_recap() {
     );
     let incident = app.world().resource::<ActiveIncident>().clone();
     assert_eq!(incident.status, IncidentStatus::Active);
+    assert_eq!(incident.definition_id.as_deref(), Some("check_dashboard"));
+    // Buka peta/dashboard menyelesaikan task rutin pertama: XP 10 x1,5
+    // bonus pertama kali = 15, reputasi +1.
+    push(&mut app, UiAction::OpenMap);
+    assert_eq!(app.world().resource::<ActiveGame>().data.xp, 15);
+    assert_eq!(app.world().resource::<ActiveGame>().data.reputation, 71);
+    push(&mut app, UiAction::CloseOverlay);
+    // Majukan waktu sampai insiden DNS muncul.
+    step_time(&mut app, 21.0);
+    let incident = app.world().resource::<ActiveIncident>().clone();
+    assert_eq!(incident.status, IncidentStatus::Active);
+    assert_eq!(incident.definition_id.as_deref(), Some("dns_misconfig"));
     let router = app.world().resource::<RouterConfig>().clone();
     assert_ne!(router.dns, std::net::Ipv4Addr::new(10, 77, 3, 53));
     assert_eq!(
@@ -171,7 +184,8 @@ fn full_shift_flow_resolves_dns_incident_and_recap() {
         IncidentStatus::Active
     );
 
-    // Terapkan: insiden selesai, XP +40, reputasi +1, jaringan sehat, autosave.
+    // Terapkan: insiden selesai, XP DNS 50 x1,5 = 75 (total 90),
+    // reputasi +2 (total 73), jaringan sehat, autosave.
     push(&mut app, UiAction::FormApply);
     assert_eq!(
         app.world().resource::<ActiveIncident>().status,
@@ -182,16 +196,16 @@ fn full_shift_flow_resolves_dns_incident_and_recap() {
         NetworkStatus::Healthy
     );
     let game = app.world().resource::<ActiveGame>().clone();
-    assert_eq!(game.data.xp, 40);
-    assert_eq!(game.data.reputation, 71);
+    assert_eq!(game.data.xp, 90);
+    assert_eq!(game.data.reputation, 73);
     assert!(game.data.resolved_today);
     assert_eq!(game.data.incidents_resolved, 1);
     let applied = app.world().resource::<RouterForm>();
     assert!(applied.applied);
     match read_slot(&dir, 1) {
         SlotLoad::Loaded(saved) => {
-            assert_eq!(saved.xp, 40);
-            assert_eq!(saved.reputation, 71);
+            assert_eq!(saved.xp, 90);
+            assert_eq!(saved.reputation, 73);
             assert!(saved.resolved_today);
         }
         other => panic!("autosave harus ada di slot 1, dapat {other:?}"),
@@ -213,11 +227,15 @@ fn full_shift_flow_resolves_dns_incident_and_recap() {
         .world()
         .resource::<it_sims::shift::recap::LastRecap>()
         .clone();
-    assert_eq!(recap.resolved, 1);
-    assert_eq!(recap.failed, 0);
+    // Task lain yang tidak dikerjakan gagal SLA / belum selesai di akhir
+    // shift; yang pasti: dashboard + DNS selesai (2), total rencana 8
+    // task, XP shift 90, gaji Junior siang masuk.
+    assert_eq!(recap.resolved, 2);
+    assert!(recap.failed >= 1, "task terabaikan harus gagal: {recap:?}");
+    assert_eq!(recap.total_tasks, 8);
+    assert!(!recap.night);
     assert_eq!(recap.salary, 150_000);
-    assert_eq!(recap.xp, 40);
-    assert_eq!(recap.rep_delta, 1);
+    assert_eq!(recap.xp, 90);
     let game = app.world().resource::<ActiveGame>().clone();
     assert_eq!(game.data.money, 150_000);
     assert_eq!(game.data.shifts_worked, 1);

@@ -111,3 +111,49 @@ Dari `SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemil
   **10 modul + 30 task** dari `NOC-KURIKULUM.md` dan `NOC-TASK-KURIKULUM.md`, sedangkan
   `SPESIFIKASI-AI.md` masih menyebut 11 modul. Untuk Milestone 4 nanti, default yang
   dipakai adalah 10 modul + 30 task karena selaras dengan file kurikulum yang ada.
+
+## Milestone 3 — Shift penuh, task harian, XP/reputasi/gaji
+
+- **Definisi task berbasis data** di `assets/data/incidents.ron` (32 definisi:
+  8 rutin, 15 insiden Junior, 9 insiden Engineer; pool Junior diperluas
+  dengan varian kategori PRD agar rotasi pengulangan XP 0,7^n tidak
+  menghancurkan kurva promosi ±10–20 shift), di-embed `include_str!`
+  seperti katalog perangkat. Pool Senior/Kepala + mini-game tangan tetap M4;
+  jabatan di atas Engineer memakai pool Engineer agar shift tetap jalan.
+- **Generator ter-seed** `hash(slot, hari, perusahaan)` (splitmix64 sendiri,
+  tanpa crate baru): hari+slot sama selalu rencana sama, variabel
+  subnet/VLAN/tower/pelanggan/perangkat berubah antar hari. Generator
+  mengutamakan jenis task yang paling jarang diulang dalam 7 hari terakhir.
+  Hari pertama selalu siang, task pertama cek dashboard, insiden pertama DNS
+  salah (fondasi M1). Jumlah task: Junior siang 8 (2 rutin + 6 insiden),
+  Engineer siang 9 (2 + 7), malam 5 (1 + 4, lebih berat).
+- **Cara menyelesaikan task** memakai UI yang sudah ada: task dashboard
+  selesai saat membuka Peta/Dashboard, task terminal lewat tombol cepat
+  terminal, task config lewat form config bebas yang valid secara simulasi
+  (dinilai logika, bukan template), task fisik lewat interaksi perangkat di
+  ruangan (mini-game tangan M4). Task muncul bertahap, satu aktif pada satu
+  waktu, SLA per definisi (malam 0,85x).
+- **XP** = dasar x `0.7^n` pengulangan 7 hari (lantai 20%) x bonus pertama
+  kali 1,5 x bonus alat 10%/alat (maks 30%) x bonus malam 1,25. Riwayat task
+  disimpan di save (14 hari terakhir). Simulasi headless 20 shift ada di
+  `incidents::simulate_shifts` dan diuji `tests/milestone3.rs`.
+- **Reputasi** per definisi task (+1..+3 selesai, −2..−6 gagal SLA).
+  Reputasi 0 masuk state `Fired`: layar dipecat dengan pilihan melamar lagi
+  (reputasi awal 40, hari +1) atau menu utama. Pindah perusahaan penuh M5.
+- **Gaji + upgrade alat:** gaji per jabatan, lembur malam 1,5x. Toko alat di
+  layar rekap: Cable Tester Pro Rp400rb, OPM Pro Rp500rb, Laptop Terminal
+  Rp750rb, Splicer Cepat Rp1,5jt (mata uang game). Alat memberi bonus XP
+  kategori terkait; alat dasar perusahaan selalu tersedia.
+- **Save naik ke versi 3:** `task_history`, `owned_tools`, `fired_count`
+  (semua `#[serde(default)]`, migrasi v2→v3 dan v1→v3 diuji).
+- **Skill game-ui-ux** (`gamedev-skills/awesome-gamedev-agent-skills`,
+  terpasang di `.agents/skills/game-ui-ux` + `skills-lock.json`) diterapkan
+  sebagai pola, bukan kode Godot/Unity mentah: HUD ter-anchor sudut dengan
+  inset aman 18px, panel container, overlay sebagai tumpukan layar (hanya
+  lapisan atas menerima input), dan HUD event-driven — teks HUD hanya
+  dibangun ulang saat nilai tampil berubah (tanda tangan cache), bukan tiap
+  frame. Syarat pemilik "game ringan, tidak ngelag": tidak ada aset/tekstur
+  baru, preset grafik Rendah 0.75x dan batas lampu/bayangan M2 tidak diubah,
+  generator/RNG tanpa alokasi per frame. FPS di HP fisik belum terukur.
+- **Shift malam** ter-seed sekitar 1 dari 5 hari setelah dua hari pertama:
+  mulai 22.00, task lebih sedikit, SLA 0,85x, XP 1,25x, gaji 1,5x.

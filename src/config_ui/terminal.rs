@@ -7,10 +7,15 @@ use std::str::FromStr;
 
 use bevy::prelude::*;
 
+use crate::devices::led::NetworkStatus;
 use crate::i18n::Locale;
+use crate::incidents::{ActiveIncident, DailyPlan, TaskAction};
 use crate::network::model::{INTRANET_HOST, NetworkState, PUBLIC_DNS};
 use crate::network::simulate::{ping, resolve_dns, traceroute, traffic};
 use crate::network::validate::validate_network;
+use crate::save::ActiveGame;
+use crate::save::storage::DataDir;
+use crate::shift::{ShiftTally, try_resolve_with_action};
 use crate::states::ActiveOverlay;
 use crate::ui::actions::{PendingAction, UiAction};
 use crate::ui::theme::{self, ModalUi};
@@ -127,7 +132,7 @@ pub fn run_terminal_command(state: &NetworkState, src_node: &str, raw_cmd: &str)
                         Some(ip) => ip,
                         None => {
                             return TerminalOutput {
-                                command,
+                                command: command.clone(),
                                 lines: vec![TerminalLine {
                                     text: format!("ping: cannot resolve {target}"),
                                     ok: false,
@@ -164,7 +169,7 @@ pub fn run_terminal_command(state: &NetworkState, src_node: &str, raw_cmd: &str)
             let target = parts.get(1).copied().unwrap_or("");
             let Ok(ip) = Ipv4Addr::from_str(target) else {
                 return TerminalOutput {
-                    command,
+                    command: command.clone(),
                     lines: vec![TerminalLine {
                         text: format!("traceroute: invalid IPv4 '{target}'"),
                         ok: false,
@@ -386,11 +391,18 @@ pub fn run_terminal_command(state: &NetworkState, src_node: &str, raw_cmd: &str)
 pub struct TerminalOutputText;
 
 /// Proses aksi tombol terminal cepat dan navigasi ke overlay terminal.
+#[allow(clippy::too_many_arguments)]
 pub fn handle_terminal_actions(
     mut pending: ResMut<PendingAction>,
     mut overlay: ResMut<ActiveOverlay>,
     network: Res<NetworkState>,
     mut term: ResMut<TerminalState>,
+    mut game: ResMut<ActiveGame>,
+    mut incident: ResMut<ActiveIncident>,
+    mut status: ResMut<NetworkStatus>,
+    mut tally: ResMut<ShiftTally>,
+    mut plan: ResMut<DailyPlan>,
+    dir: Res<DataDir>,
 ) {
     let actions = pending.take_where(|action| {
         matches!(
@@ -428,6 +440,19 @@ pub fn handle_terminal_actions(
             }
             UiAction::TerminalClear => term.clear(),
             _ => {}
+        }
+        // Perintah diagnostik cepat menyelesaikan task terminal aktif
+        // (ping/traceroute pelanggan, ONT remote, backup, eskalasi).
+        if !matches!(action, UiAction::OpenTerminal | UiAction::TerminalClear) {
+            try_resolve_with_action(
+                TaskAction::Terminal,
+                &mut game,
+                &mut incident,
+                &mut status,
+                &mut tally,
+                &mut plan,
+                &dir,
+            );
         }
     }
 }

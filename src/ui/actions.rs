@@ -42,6 +42,9 @@ pub enum UiAction {
     PauseMenu,
     NextDay,
     RecapMenu,
+    BuyTool(usize),
+    FiredRetry,
+    FiredMenu,
     // HUD & overlay
     OpenMap,
     OpenTerminal,

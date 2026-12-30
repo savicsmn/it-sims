@@ -534,7 +534,7 @@ pub fn check_routing_loops(state: &NetworkState, issues: &mut Vec<ValidationIssu
     }
 
     let mut reported: HashSet<(String, Ipv4Cidr)> = HashSet::new();
-    for (&(start_node, dst), _) in &table {
+    for &(start_node, dst) in table.keys() {
         let mut visited: Vec<&str> = Vec::new();
         let mut current = start_node;
         while let Some(&next) = table.get(&(current, dst)) {

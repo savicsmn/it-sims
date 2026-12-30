@@ -9,14 +9,14 @@ use bevy::ui_widgets::Button;
 
 use crate::devices::led::NetworkStatus;
 use crate::i18n::{I18nText, Locale};
-use crate::incidents::ActiveIncident;
+use crate::incidents::{ActiveIncident, DailyPlan, TaskAction};
 use crate::network::explain::explain_issue;
 use crate::network::model::{RouterConfig, UPSTREAM_GATEWAY};
 use crate::network::simulate::{DnsSimulation, test_router_form};
 use crate::network::validate::{ValidationIssue, validate_router_form};
 use crate::save::ActiveGame;
 use crate::save::storage::DataDir;
-use crate::shift::{ShiftTally, apply_incident_resolved};
+use crate::shift::{ShiftTally, try_resolve_with_action};
 use crate::states::ActiveOverlay;
 use crate::ui::actions::{PendingAction, UiAction};
 use crate::ui::theme::{self, ModalUi};
@@ -165,6 +165,7 @@ pub fn handle_form_actions(
     mut game: ResMut<ActiveGame>,
     dir: Res<DataDir>,
     mut tally: ResMut<ShiftTally>,
+    mut plan: ResMut<DailyPlan>,
     locale: Res<Locale>,
 ) {
     let actions = pending.take_where(|action| {
@@ -213,17 +214,19 @@ pub fn handle_form_actions(
                     let simulation = crate::network::simulate::simulate_client(&new_config);
                     *router = new_config;
                     let mut entries = simulation_entries(&locale, &simulation, form.dns.trim());
-                    let resolved = if simulation.success() {
-                        apply_incident_resolved(
+                    // Config bebas yang valid menyelesaikan task config aktif
+                    // (DNS/VLAN/IP/gateway/DHCP/QoS/channel), dinilai logika
+                    // simulasi, bukan pencocokan jawaban template.
+                    let resolved = simulation.success()
+                        && try_resolve_with_action(
+                            TaskAction::Config,
                             &mut game,
                             &mut incident,
                             &mut status,
                             &mut tally,
+                            &mut plan,
                             &dir,
-                        )
-                    } else {
-                        false
-                    };
+                        ) > 0;
                     if resolved || incident.is_resolved() {
                         form.applied = true;
                         entries.insert(
@@ -777,33 +780,35 @@ impl DeviceConfigForm {
                 .filter_map(|s| s.trim().parse::<u16>().ok())
                 .collect();
         }
-        if !self.dhcp_start.trim().is_empty() && !self.dhcp_end.trim().is_empty() {
-            if let (Ok(start), Ok(end)) = (
+        if !self.dhcp_start.trim().is_empty()
+            && !self.dhcp_end.trim().is_empty()
+            && let (Ok(start), Ok(end)) = (
                 Ipv4Addr::from_str(self.dhcp_start.trim()),
                 Ipv4Addr::from_str(self.dhcp_end.trim()),
-            ) {
-                let static_ips = iface
-                    .dhcp_pool
-                    .as_ref()
-                    .map_or_else(Vec::new, |p| p.static_ips.clone());
-                iface.dhcp_pool = Some(DhcpPool {
-                    start,
-                    end,
-                    static_ips,
-                });
-            }
+            )
+        {
+            let static_ips = iface
+                .dhcp_pool
+                .as_ref()
+                .map_or_else(Vec::new, |p| p.static_ips.clone());
+            iface.dhcp_pool = Some(DhcpPool {
+                start,
+                end,
+                static_ips,
+            });
         }
         iface.nat = self.nat;
-        if !self.route_dst.trim().is_empty() && !self.route_next_hop.trim().is_empty() {
-            if let (Ok(dst), Ok(nh)) = (
+        if !self.route_dst.trim().is_empty()
+            && !self.route_next_hop.trim().is_empty()
+            && let (Ok(dst), Ok(nh)) = (
                 Ipv4Cidr::from_str(self.route_dst.trim()),
                 Ipv4Addr::from_str(self.route_next_hop.trim()),
-            ) {
-                iface.routes = vec![StaticRoute {
-                    destination: dst,
-                    next_hop: nh,
-                }];
-            }
+            )
+        {
+            iface.routes = vec![StaticRoute {
+                destination: dst,
+                next_hop: nh,
+            }];
         }
         if let Ok(mbps) = self.qos_guaranteed_mbps.trim().parse::<u32>()
             && let Some(first) = iface.qos.first_mut()

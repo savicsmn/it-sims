@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "game-ui-ux": {
+      "commit": "87a50afff22be42be0deb8f60c85fac1189794e4",
+      "computedHash": "bade8de1b5e88fe23ef7ae8b2e487b2d9240972de8b3f8a449d99441a1b4eeeb",
+      "skillPath": "skills/disciplines/game-ui-ux/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -3,8 +3,9 @@
 use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 
+use crate::career::salary::{self, BuyToolResult};
 use crate::i18n::{I18nText, Locale};
-use crate::incidents::ActiveIncident;
+use crate::incidents::{ActiveIncident, DailyPlan, TaskAction};
 use crate::network::model::RouterConfig;
 use crate::player::interact::InteractionState;
 use crate::save::ActiveGame;
@@ -12,6 +13,7 @@ use crate::save::storage::DataDir;
 use crate::settings::{Settings, persist_settings};
 use crate::shift::clock::ShiftClock;
 use crate::shift::recap::LastRecap;
+use crate::shift::{ShiftTally, prepare_plan, try_resolve_with_action};
 use crate::states::{ActiveOverlay, GameState, ShiftPhase};
 use crate::tutorial::TutorialState;
 use crate::ui::actions::{PendingAction, UiAction};
@@ -71,6 +73,23 @@ fn phase_root(opaque: bool) -> impl Bundle {
 
 fn spawn_briefing(mut commands: Commands, locale: Res<Locale>, active: Res<ActiveGame>) {
     let data = active.data.clone();
+    let plan = prepare_plan(active.slot.unwrap_or(1), &data);
+    let plan_line = locale.t_params(
+        "briefing.plan",
+        &[
+            (
+                "shift",
+                locale.t(if plan.night {
+                    "briefing.shift_night"
+                } else {
+                    "briefing.shift_day"
+                }),
+            ),
+            ("count", plan.total().to_string()),
+            ("weather", locale.t(plan.weather_key)),
+            ("event", locale.t(plan.event_key)),
+        ],
+    );
     let day_line = locale.t_params(
         "briefing.day",
         &[
@@ -126,6 +145,11 @@ fn spawn_briefing(mut commands: Commands, locale: Res<Locale>, active: Res<Activ
                 I18nText::new("briefing.target_body"),
                 theme::font(15.0),
                 TextColor(theme::TEXT),
+            ));
+            panel.spawn((
+                Text::new(plan_line),
+                theme::font(14.0),
+                TextColor(theme::ACCENT),
             ));
             panel.spawn((
                 Text::new(""),
@@ -187,7 +211,12 @@ fn spawn_pause(mut commands: Commands) {
     });
 }
 
-fn spawn_recap(mut commands: Commands, locale: Res<Locale>, recap: Res<LastRecap>) {
+fn spawn_recap(
+    mut commands: Commands,
+    locale: Res<Locale>,
+    recap: Res<LastRecap>,
+    active: Res<ActiveGame>,
+) {
     let rep = if recap.rep_delta > 0 {
         format!("+{}", recap.rep_delta)
     } else {
@@ -199,8 +228,19 @@ fn spawn_recap(mut commands: Commands, locale: Res<Locale>, recap: Res<LastRecap
         locale.t_params("recap.failed", &[("count", recap.failed.to_string())]),
         locale.t_params("recap.xp", &[("xp", recap.xp.to_string())]),
         locale.t_params(
-            "recap.salary",
+            if recap.night {
+                "recap.night_salary"
+            } else {
+                "recap.salary"
+            },
             &[("salary", crate::ui::hud::format_rupiah(recap.salary))],
+        ),
+        locale.t_params(
+            "recap.tasks",
+            &[
+                ("resolved", recap.resolved.to_string()),
+                ("total", recap.total_tasks.to_string()),
+            ],
         ),
         locale.t_params("recap.reputation", &[("delta", rep.clone())]),
     ];
@@ -245,6 +285,67 @@ fn spawn_recap(mut commands: Commands, locale: Res<Locale>, recap: Res<LastRecap
                 theme::font(14.0),
                 TextColor(theme::TEXT_DIM),
             ));
+            if recap.promotion_ready {
+                panel.spawn((
+                    Text::new(""),
+                    I18nText::new("recap.promotion_ready"),
+                    theme::font(14.0),
+                    TextColor(theme::OK),
+                ));
+            }
+        });
+        // Upgrade alat pribadi dari gaji (M3). Tombol kecil dua kolom agar
+        // tetap muat landscape HP; alat yang sudah punya ditandai.
+        root.spawn((
+            Text::new(locale.t_params(
+                "recap.shop_title",
+                &[("money", crate::ui::hud::format_rupiah(active.data.money))],
+            )),
+            theme::font(15.0),
+            TextColor(theme::ACCENT_WARM),
+        ));
+        root.spawn(Node {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            justify_content: JustifyContent::Center,
+            column_gap: px(8),
+            row_gap: px(8),
+            max_width: px(760),
+            ..default()
+        })
+        .with_children(|row| {
+            for (index, tool) in salary::TOOL_UPGRADES.iter().enumerate() {
+                let owned = active.data.owned_tools.iter().any(|id| id == tool.id);
+                let label = if owned {
+                    format!(
+                        "{} ({})",
+                        locale.t(&format!("tool.{}", tool.id)),
+                        locale.t("tool.owned")
+                    )
+                } else {
+                    locale.t(&format!("tool.{}", tool.id))
+                };
+                row.spawn((
+                    Button,
+                    bevy::picking::hover::Hovered::default(),
+                    theme::UiButton {
+                        action: UiAction::BuyTool(index),
+                    },
+                    Node {
+                        width: px(360),
+                        min_height: px(48),
+                        padding: UiRect::axes(px(10), px(6)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(8)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::BUTTON_BG),
+                    BorderColor::all(theme::BUTTON_BORDER),
+                    children![(Text::new(label), theme::font(14.0), TextColor(theme::TEXT))],
+                ));
+            }
         });
         root.spawn(Node {
             flex_direction: FlexDirection::Row,
@@ -259,6 +360,29 @@ fn spawn_recap(mut commands: Commands, locale: Res<Locale>, recap: Res<LastRecap
             ));
             row.spawn(theme::button_i18n(UiAction::RecapMenu, "recap.menu", 180.0));
         });
+    });
+}
+
+fn spawn_fired(mut commands: Commands) {
+    commands.spawn(phase_root(true)).with_children(|root| {
+        root.spawn((
+            Text::new(""),
+            I18nText::new("fired.title"),
+            theme::font(32.0),
+            TextColor(theme::DANGER),
+        ));
+        root.spawn((
+            Text::new(""),
+            I18nText::new("fired.body"),
+            theme::font(16.0),
+            TextColor(theme::TEXT),
+        ));
+        root.spawn(theme::button_i18n(
+            UiAction::FiredRetry,
+            "fired.retry",
+            340.0,
+        ));
+        root.spawn(theme::button_i18n(UiAction::FiredMenu, "fired.menu", 340.0));
     });
 }
 
@@ -279,6 +403,8 @@ pub fn handle_phase_actions(
     mut tutorial: ResMut<TutorialState>,
     mut toast: ResMut<Toast>,
     locale: Res<Locale>,
+    mut plan: ResMut<DailyPlan>,
+    mut tally: ResMut<ShiftTally>,
 ) {
     let actions = pending.take_where(|action| {
         matches!(
@@ -294,9 +420,44 @@ pub fn handle_phase_actions(
                 | UiAction::RecapMenu
                 | UiAction::OpenMap
                 | UiAction::CloseOverlay
+                | UiAction::BuyTool(_)
+                | UiAction::FiredRetry
+                | UiAction::FiredMenu
         )
     });
-    if actions.is_empty() || *state.get() != GameState::Shift {
+    if actions.is_empty() {
+        return;
+    }
+    // Layar dipecat berada di luar state Shift.
+    if *state.get() == GameState::Fired {
+        for action in actions {
+            match action {
+                UiAction::FiredRetry => {
+                    active.data.reputation = crate::career::reputation::REHIRE_REPUTATION;
+                    active.data.day = active.data.day.saturating_add(1);
+                    active.data.resolved_today = false;
+                    incident.clear();
+                    clock.reset();
+                    *overlay = ActiveOverlay::None;
+                    if let Err(err) = active.save(&dir) {
+                        warn!("simpan setelah melamar lagi gagal: {err}");
+                    }
+                    next_phase.set(ShiftPhase::Briefing);
+                    next_state.set(GameState::Shift);
+                }
+                UiAction::FiredMenu => {
+                    incident.clear();
+                    clock.reset();
+                    *overlay = ActiveOverlay::None;
+                    next_phase.set(ShiftPhase::Briefing);
+                    next_state.set(GameState::MainMenu);
+                }
+                _ => {}
+            }
+        }
+        return;
+    }
+    if *state.get() != GameState::Shift {
         return;
     }
     let current_phase = *phase.get();
@@ -384,6 +545,42 @@ pub fn handle_phase_actions(
             UiAction::OpenMap => {
                 if current_phase == ShiftPhase::Working && *overlay == ActiveOverlay::None {
                     *overlay = ActiveOverlay::Map;
+                    // Membuka dashboard menyelesaikan task rutin dashboard.
+                    let gained = try_resolve_with_action(
+                        TaskAction::Dashboard,
+                        &mut active,
+                        &mut incident,
+                        &mut status,
+                        &mut tally,
+                        &mut plan,
+                        &dir,
+                    );
+                    if gained > 0 {
+                        toast.show_text(
+                            locale.t_params("task.resolved_toast", &[("xp", gained.to_string())]),
+                        );
+                    }
+                }
+            }
+            UiAction::BuyTool(index) => {
+                if current_phase == ShiftPhase::Recap
+                    && let Some(tool) = salary::TOOL_UPGRADES.get(index)
+                {
+                    let crate::save::model::SaveData {
+                        money, owned_tools, ..
+                    } = &mut active.data;
+                    match salary::buy_tool(money, owned_tools, tool.id) {
+                        BuyToolResult::Bought => {
+                            toast.show_text(locale.t("tool.bought"));
+                            if let Err(err) = active.save(&dir) {
+                                warn!("simpan setelah beli alat gagal: {err}");
+                            }
+                        }
+                        BuyToolResult::NotEnoughMoney => {
+                            toast.show_text(locale.t("tool.not_enough"));
+                        }
+                        _ => {}
+                    }
                 }
             }
             UiAction::CloseOverlay => match *overlay {
@@ -441,6 +638,7 @@ pub fn reset_when_menu(
 }
 
 /// Sistem: tombol Interaksi (E / tombol HUD) membuka form router bila dekat.
+#[allow(clippy::too_many_arguments)]
 pub fn handle_interact_action(
     mut pending: ResMut<PendingAction>,
     state: Res<State<GameState>>,
@@ -449,6 +647,14 @@ pub fn handle_interact_action(
     interaction: Res<InteractionState>,
     router: Res<RouterConfig>,
     mut form: ResMut<crate::config_ui::forms::RouterForm>,
+    mut active: ResMut<ActiveGame>,
+    mut incident: ResMut<ActiveIncident>,
+    mut status: ResMut<crate::devices::led::NetworkStatus>,
+    mut tally: ResMut<ShiftTally>,
+    mut plan: ResMut<DailyPlan>,
+    dir: Res<DataDir>,
+    mut toast: ResMut<Toast>,
+    locale: Res<Locale>,
 ) {
     let actions = pending.take_where(|action| matches!(action, UiAction::Interact));
     if actions.is_empty() {
@@ -459,6 +665,21 @@ pub fn handle_interact_action(
         || *overlay != ActiveOverlay::None
         || !interaction.router_in_range
     {
+        return;
+    }
+    // Task fisik (kabel/AP/SFP/OLT/stok) selesai lewat interaksi perangkat;
+    // mini-game tangan menyusul M4. Task lain membuka form config.
+    let gained = try_resolve_with_action(
+        TaskAction::Interact,
+        &mut active,
+        &mut incident,
+        &mut status,
+        &mut tally,
+        &mut plan,
+        &dir,
+    );
+    if gained > 0 {
+        toast.show_text(locale.t_params("task.resolved_toast", &[("xp", gained.to_string())]));
         return;
     }
     form.open(&router);
@@ -479,6 +700,8 @@ impl Plugin for DialogsPlugin {
             .add_systems(OnExit(ShiftPhase::Paused), theme::despawn_marked::<PhaseUi>)
             .add_systems(OnExit(ShiftPhase::Recap), theme::despawn_marked::<PhaseUi>)
             .add_systems(OnEnter(GameState::MainMenu), reset_when_menu)
+            .add_systems(OnEnter(GameState::Fired), spawn_fired)
+            .add_systems(OnExit(GameState::Fired), theme::despawn_marked::<PhaseUi>)
             .add_systems(
                 Update,
                 (

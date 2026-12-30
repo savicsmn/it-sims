@@ -1,4 +1,11 @@
-//! Satu shift = satu hari: jam, jadwal, rekap, dan aturan hadiah/hukuman.
+//! Satu shift = satu hari: jam, rencana task harian, SLA, rekap, dan
+//! aturan hadiah/hukuman (Milestone 3).
+//!
+//! Alur: briefing -> task muncul bertahap dari `DailyPlan` ter-seed ->
+//! task aktif diselesaikan lewat dashboard/terminal/config/interaksi ->
+//! XP (pengulangan mengecil, bonus pertama kali, bonus alat, bonus malam)
+//! dan reputasi diterapkan -> reputasi 0 memicu state Fired -> jam habis
+//! masuk rekap + gaji (lembur malam 1,5x).
 
 use bevy::prelude::*;
 
@@ -6,13 +13,14 @@ pub mod clock;
 pub mod recap;
 pub mod schedule;
 
-use clock::{SHIFT_SECONDS, ShiftClock};
+use clock::ShiftClock;
 use recap::LastRecap;
 
-use crate::career::reputation;
+use crate::career::{reputation, salary, xp};
 use crate::devices::led::NetworkStatus;
-use crate::incidents::definitions::IncidentKind;
-use crate::incidents::{ActiveIncident, IncidentStatus, incident_for_day};
+use crate::incidents::{
+    ActiveIncident, DailyPlan, IncidentStatus, TaskAction, activate_task, generate_plan,
+};
 use crate::network::model::RouterConfig;
 use crate::save::storage::DataDir;
 use crate::save::{ActiveGame, model};
@@ -33,76 +41,169 @@ impl ShiftTally {
     }
 }
 
-/// Mulai hari kerja: reset jam, pasang config router rusak, dan insiden baru.
+/// Siapkan rencana hari ini (dipakai briefing dan awal Working).
+pub fn prepare_plan(slot: usize, data: &model::SaveData) -> DailyPlan {
+    generate_plan(
+        slot,
+        data.day,
+        &data.company,
+        &data.rank,
+        &data.task_history,
+    )
+}
+
+/// Mulai hari kerja: buat rencana ter-seed, reset jam, pasang config router
+/// rusak (insiden DNS tetap bisa muncul), aktifkan task pertama.
+#[allow(clippy::too_many_arguments)]
 pub fn begin_working_day(
+    slot: usize,
     data: &mut model::SaveData,
     clock: &mut ShiftClock,
+    plan: &mut DailyPlan,
     incident: &mut ActiveIncident,
     router: &mut RouterConfig,
     status: &mut NetworkStatus,
     tally: &mut ShiftTally,
 ) {
-    clock.reset();
+    *plan = prepare_plan(slot, data);
+    clock.reset_for(plan.night);
     tally.reset();
     data.resolved_today = false;
     *router = RouterConfig::faulty(data.day);
-    *incident = incident_for_day(data.day);
     *status = NetworkStatus::DnsFailure;
+    incident.clear();
+    activate_due_task(plan, incident, clock.elapsed);
 }
 
-/// Terapkan kemenangan insiden: XP, reputasi, status jaringan, autosave.
+/// Aktifkan task berikutnya bila waktunya sudah tiba dan tidak ada task aktif.
+pub fn activate_due_task(
+    plan: &mut DailyPlan,
+    incident: &mut ActiveIncident,
+    elapsed: f32,
+) -> bool {
+    if incident.is_active() {
+        return false;
+    }
+    let Some(task) = plan.next_pending() else {
+        return false;
+    };
+    if elapsed < task.spawn_at_secs {
+        return false;
+    }
+    let task = task.clone();
+    plan.next_index += 1;
+    *incident = activate_task(&task, plan.night);
+    true
+}
+
+/// XP task yang baru selesai: dasar x pengulangan x bonus pertama kali
+/// x bonus alat x bonus malam.
+pub fn resolved_task_xp(data: &model::SaveData, incident: &ActiveIncident, night: bool) -> u32 {
+    let Some(def) = incident.definition() else {
+        return incident.base_xp;
+    };
+    let repeats = data.repeat_count(&def.id);
+    let first_time = !data.has_done_task(&def.id);
+    let mut value = xp::task_xp(def.base_xp, repeats, first_time) as f32;
+    value *= salary::tool_xp_multiplier(&data.owned_tools, &def.category);
+    if night {
+        value *= salary::NIGHT_XP_MULTIPLIER;
+    }
+    value.round() as u32
+}
+
+/// Terapkan kemenangan task aktif: XP, reputasi, riwayat, autosave.
+/// Mengembalikan XP yang diberikan (0 bila tidak ada task aktif).
 pub fn apply_incident_resolved(
     game: &mut ActiveGame,
     incident: &mut ActiveIncident,
     status: &mut NetworkStatus,
     tally: &mut ShiftTally,
+    plan: &mut DailyPlan,
     dir: &DataDir,
-) -> bool {
+) -> u32 {
+    if !incident.is_active() {
+        return 0;
+    }
+    let gained = resolved_task_xp(&game.data, incident, plan.night);
+    let rep_delta = incident.rep_resolve;
+    let definition_id = incident.definition_id.clone().unwrap_or_default();
+    let is_routine = incident.definition().is_some_and(|def| def.is_routine());
     if !incident.mark_resolved() {
-        return false;
+        return 0;
     }
-    let xp = incident
-        .kind
-        .map(IncidentKind::base_xp)
-        .unwrap_or(model_xp_default());
-    game.data.xp = game.data.xp.saturating_add(xp);
-    game.data.incidents_resolved = game.data.incidents_resolved.saturating_add(1);
+    game.data.xp = game.data.xp.saturating_add(gained);
+    if !is_routine {
+        game.data.incidents_resolved = game.data.incidents_resolved.saturating_add(1);
+    }
     game.data.resolved_today = true;
-    game.data.reputation = reputation::clamp(game.data.reputation + reputation::RESOLVE_DELTA);
-    tally.xp_gained = tally.xp_gained.saturating_add(xp);
-    tally.rep_delta += reputation::RESOLVE_DELTA;
+    game.data.reputation = reputation::clamp(game.data.reputation + rep_delta);
+    game.data.record_task(&definition_id, true);
+    tally.xp_gained = tally.xp_gained.saturating_add(gained);
+    tally.rep_delta += rep_delta;
     tally.resolved += 1;
-    *status = NetworkStatus::Healthy;
-    if let Err(err) = game.save(dir) {
-        warn!("autosave setelah insiden selesai gagal: {err}");
+    plan.done += 1;
+    if definition_id == "dns_misconfig" {
+        *status = NetworkStatus::Healthy;
     }
-    true
+    if let Err(err) = game.save(dir) {
+        warn!("autosave setelah task selesai gagal: {err}");
+    }
+    gained
 }
 
-fn model_xp_default() -> u32 {
-    crate::career::xp::DNS_INCIDENT_XP
+/// Selesaikan task aktif bila cara penyelesaiannya cocok dengan `action`.
+/// Dipakai dashboard (OpenMap), terminal, dan interaksi perangkat.
+pub fn try_resolve_with_action(
+    action: TaskAction,
+    game: &mut ActiveGame,
+    incident: &mut ActiveIncident,
+    status: &mut NetworkStatus,
+    tally: &mut ShiftTally,
+    plan: &mut DailyPlan,
+    dir: &DataDir,
+) -> u32 {
+    if incident.is_active() && incident.action == Some(action) {
+        apply_incident_resolved(game, incident, status, tally, plan, dir)
+    } else {
+        0
+    }
 }
 
-/// Terapkan kegagalan SLA: reputasi turun, tanpa XP.
-pub fn apply_incident_failed(game: &mut ActiveGame, tally: &mut ShiftTally, dir: &DataDir) {
-    game.data.reputation = reputation::clamp(game.data.reputation + reputation::FAIL_DELTA);
-    tally.rep_delta += reputation::FAIL_DELTA;
+/// Terapkan kegagalan SLA: reputasi turun, tanpa XP, riwayat dicatat.
+pub fn apply_incident_failed(
+    game: &mut ActiveGame,
+    incident: &ActiveIncident,
+    tally: &mut ShiftTally,
+    plan: &mut DailyPlan,
+    dir: &DataDir,
+) {
+    let rep_delta = incident.rep_fail;
+    game.data.reputation = reputation::clamp(game.data.reputation + rep_delta);
+    if let Some(id) = &incident.definition_id {
+        game.data.record_task(id, false);
+    }
+    tally.rep_delta += rep_delta;
     tally.failed += 1;
+    plan.done += 1;
     if let Err(err) = game.save(dir) {
         warn!("autosave setelah SLA gagal: {err}");
     }
 }
 
 /// Sistem: majukan jam dan SLA saat fase Working (termasuk saat form config
-/// terbuka). Saat jam habis, tutup shift dan masuk Recap.
+/// terbuka). Task berikutnya muncul bertahap; reputasi 0 = dipecat; jam
+/// habis menutup shift dan masuk Recap.
 #[allow(clippy::too_many_arguments)]
 pub fn tick_shift(
     time: Res<Time>,
     state: Res<State<GameState>>,
     phase: Res<State<ShiftPhase>>,
+    mut next_state: ResMut<NextState<GameState>>,
     mut next_phase: ResMut<NextState<ShiftPhase>>,
     mut overlay: ResMut<ActiveOverlay>,
     mut clock: ResMut<ShiftClock>,
+    mut plan: ResMut<DailyPlan>,
     mut incident: ResMut<ActiveIncident>,
     mut game: ResMut<ActiveGame>,
     dir: Res<DataDir>,
@@ -118,18 +219,48 @@ pub fn tick_shift(
     let delta = time.delta_secs();
     clock.advance(delta);
 
-    let sla_expired = incident.tick(delta);
-    if sla_expired {
-        apply_incident_failed(&mut game, &mut tally, &dir);
+    activate_due_task(&mut plan, &mut incident, clock.elapsed);
+    if incident.tick(delta) {
+        let failed = incident.clone();
+        apply_incident_failed(&mut game, &failed, &mut tally, &mut plan, &dir);
+        incident.clear();
+        if reputation::is_fired(game.data.reputation) {
+            game.data.fired_count = game.data.fired_count.saturating_add(1);
+            if let Err(err) = game.save(&dir) {
+                warn!("autosave saat dipecat gagal: {err}");
+            }
+            *overlay = ActiveOverlay::None;
+            next_state.set(GameState::Fired);
+            return;
+        }
+        activate_due_task(&mut plan, &mut incident, clock.elapsed);
     }
 
     if clock.finished() {
-        let new_recap = recap::finish_shift(
+        // Task aktif yang belum selesai saat pulang dihitung gagal SLA.
+        if incident.is_active() {
+            incident.status = IncidentStatus::Failed;
+            let failed = incident.clone();
+            apply_incident_failed(&mut game, &failed, &mut tally, &mut plan, &dir);
+            incident.clear();
+            if reputation::is_fired(game.data.reputation) {
+                game.data.fired_count = game.data.fired_count.saturating_add(1);
+                if let Err(err) = game.save(&dir) {
+                    warn!("autosave saat dipecat gagal: {err}");
+                }
+                *overlay = ActiveOverlay::None;
+                next_state.set(GameState::Fired);
+                return;
+            }
+        }
+        let new_recap = recap::finish_shift_for(
             &mut game.data,
             tally.resolved,
             tally.failed,
+            plan.total(),
             tally.xp_gained,
             tally.rep_delta,
+            plan.night,
         );
         *recap = new_recap;
         if let Err(err) = game.save(&dir) {
@@ -140,11 +271,12 @@ pub fn tick_shift(
     }
 }
 
-/// Sistem: saat Working dimulai, pastikan insiden & jam sudah jalan.
+/// Sistem: saat Working dimulai, pastikan rencana & jam sudah jalan.
 #[allow(clippy::too_many_arguments)]
 pub fn ensure_working_started(
     phase: Res<State<ShiftPhase>>,
     state: Res<State<GameState>>,
+    mut plan: ResMut<DailyPlan>,
     mut incident: ResMut<ActiveIncident>,
     mut game: ResMut<ActiveGame>,
     mut clock: ResMut<ShiftClock>,
@@ -152,19 +284,23 @@ pub fn ensure_working_started(
     mut status: ResMut<NetworkStatus>,
     mut tally: ResMut<ShiftTally>,
 ) {
-    let _ = (SHIFT_SECONDS, IncidentStatus::Inactive);
-    if *state.get() == GameState::Shift
-        && *phase.get() == ShiftPhase::Working
-        && incident.kind.is_none()
-    {
+    if *state.get() != GameState::Shift || *phase.get() != ShiftPhase::Working {
+        return;
+    }
+    let slot = game.slot.unwrap_or(1);
+    if plan.day != game.data.day || plan.tasks.is_empty() {
         begin_working_day(
+            slot,
             &mut game.data,
             &mut clock,
+            &mut plan,
             &mut incident,
             &mut router,
             &mut status,
             &mut tally,
         );
+    } else if !incident.is_active() {
+        activate_due_task(&mut plan, &mut incident, clock.elapsed);
     }
 }
 
