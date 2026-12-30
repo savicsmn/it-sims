@@ -33,6 +33,43 @@ Jika dokumen spesifikasi berubah, entri di bawah ditinjau ulang.
   tetapi proyek Gradle `android/` sengaja belum dibuat di M0 (bagian Milestone 1);
   script berhenti dengan pesan jelas bila `android/gradlew` belum ada.
 
+## Milestone 1 — Fondasi gameplay & APK debug
+
+- **Save naik ke versi 2.** Field baru: `tutorial_done`, `resolved_today`, `language`,
+  `saved_at`, `shifts_worked`, `incidents_resolved`. Migrasi v1→v2 memetakan rank
+  `"Junior NOC"`→`"junior_noc"` dan company kosong/`"ISP Lokal"`→`"local_isp"`.
+  Lima slot `slotN.json`; simpan atomik lewat `.tmp` lalu rename; file rusak/versi tak
+  dikenal tidak dihapus melainkan disalin ke `slotN.json.bak`. Lokasi data:
+  `IT_SIMS_DATA_DIR` → Android `internal_data_path()/it-sims` → `$XDG_DATA_HOME/it-sims`
+  → `~/.local/share/it-sims`. Pengaturan global di `settings.json` folder yang sama.
+- **Katalog perangkat dibaca dari `assets/data/devices.ron`** (58 entri) memakai crate
+  `ron 0.12`, di-embed dengan `include_str!` saat build agar tidak perlu file I/O saat
+  runtime. Tidak ada crate baru selain `ron`.
+- **Insiden DNS salah M1** memvalidasi config bebas lewat `network/` (bukan pencocokan
+  string): DNS tak dikenal → `NoServer`, DNS privat di dalam subnet LAN → OK, DNS privat
+  di luar LAN → `NoRoute`, DNS publik dan hulu aktif → OK. Jawaban DNS salah berubah per
+  hari (ter-seed dari nomor hari).
+- **Form router M1** punya field LAN & DNS dengan keypad 0-9 `.` `/`, tombol Uji
+  (validasi + simulasi tanpa menerapkan), Terapkan (hanya bila valid), Hapus, Kosongkan,
+  Tutup. Pesan error memakai `explain_issue` + kunci i18n `validate.*`.
+- **Waktu & shift M1:** `ShiftClock` 480 detik nyata = 8 jam game (1 detik = 1 menit,
+  mulai 08:00). SLA insiden 240 detik dan berhenti saat jeda/briefing. Gaji Junior
+  Rp150.000/shift, XP insiden DNS 40, reputasi +1 saat berhasil dan −3 saat gagal SLA.
+  XP berulang memakai pengali 0.7^n dengan lantai 20% sesuai kurva M0.
+- **Preset grafik M1** hanya mengatur `DirectionalLightShadowMap`, `PointLightShadowMap`,
+  dan MSAA (`Off` untuk Rendah/Sedang, `Sample4` untuk Tinggi) plus ambient/lighting; `RenderScale` dan
+  auto-downgrade berbasis FPS ditunda ke M7 karena belum ada pengukuran FPS di perangkat.
+  Opsi auto-downgrade tetap disimpan di pengaturan.
+- **Input orang pertama:** desktop WASD/panah + mouse look terkunci saat gameplay, Esc
+  jeda/tutup overlay, E interaksi; sentuh joystick kiri + geser kanan; tombol Interaksi
+  di HUD untuk sentuh. Kursor dilepas saat menu/overlay.
+- **Proyek Android** disalin dari contoh `mobile/android_example` Bevy 0.20.1: Gradle
+  8.6, AGP 8.4.0, games-activity 4.4.0, compileSdk/targetSdk 35, minSdk 28, landscape,
+  tanpa izin INTERNET, `lib_name = it_sims`, aset dibundel dari `../../assets`. Gradle
+  dijalankan dengan JDK 17 (`/usr/lib/jvm/java-17-openjdk-amd64`) karena JDK sistem 25
+  belum didukung Gradle 8.6. `jniLibs` hasil cargo-ndk di-ignore git.
+- **Belum ada uji di HP fisik**; checklist ada di `docs/tes-perangkat.md`.
+
 ## Keputusan pemilik yang belum final (jangan dikarang AI)
 
 Dari `SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemilik memutuskan:

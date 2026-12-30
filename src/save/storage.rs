@@ -1,4 +1,168 @@
 //! Lokasi dan IO file save.
 //!
-//! Milestone 0: kontrak modul saja. Implementasi tulis/baca file, slot ganda,
-//! backup file lama, dan lokasi direktori data aplikasi dikerjakan Milestone 1.
+//! Slot disimpan sebagai `slot1.json`..`slot5.json` di direktori data aplikasi:
+//! Android memakai `internal_data_path()/it-sims`, desktop memakai
+//! `$IT_SIMS_DATA_DIR`, `$XDG_DATA_HOME/it-sims`, atau `~/.local/share/it-sims`.
+//! Save yang rusak atau gagal dimigrasi dicadangkan ke `slotN.json.bak`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use bevy::prelude::Resource;
+use serde_json::Value;
+
+use super::migrate::{MigrateError, migrate_value};
+use super::model::{MAX_SLOTS, SaveData};
+use crate::settings::Settings;
+
+/// Direktori data aplikasi. Ditentukan sekali saat plugin dibangun.
+#[derive(Resource, Debug, Clone)]
+pub struct DataDir(pub PathBuf);
+
+impl DataDir {
+    pub fn resolve() -> Self {
+        if let Ok(custom) = std::env::var("IT_SIMS_DATA_DIR")
+            && !custom.trim().is_empty()
+        {
+            return Self(PathBuf::from(custom));
+        }
+
+        #[cfg(target_os = "android")]
+        {
+            if let Some(app) = bevy::android::ANDROID_APP.get() {
+                if let Some(path) = app.internal_data_path() {
+                    return Self(path.join("it-sims"));
+                }
+            }
+        }
+
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+            && !xdg.trim().is_empty()
+        {
+            return Self(PathBuf::from(xdg).join("it-sims"));
+        }
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            return Self(PathBuf::from(home).join(".local/share/it-sims"));
+        }
+        Self(PathBuf::from("it-sims-data"))
+    }
+}
+
+/// Hasil membaca satu slot.
+#[derive(Debug, Clone)]
+pub enum SlotLoad {
+    Empty,
+    Loaded(SaveData),
+    Broken {
+        message: String,
+        backup: Option<PathBuf>,
+    },
+}
+
+/// Jalur file slot (1-based). Mengembalikan None bila nomor slot di luar 1..=5.
+pub fn slot_path(dir: &Path, slot: usize) -> Option<PathBuf> {
+    if (1..=MAX_SLOTS).contains(&slot) {
+        Some(dir.join(format!("slot{slot}.json")))
+    } else {
+        None
+    }
+}
+
+fn migrate_error_message(err: &MigrateError) -> String {
+    match err {
+        MigrateError::UnsupportedVersion(v) => {
+            format!("versi save {v} tidak didukung aplikasi ini")
+        }
+        MigrateError::InvalidFormat(msg) => format!("format save tidak valid: {msg}"),
+    }
+}
+
+fn backup_broken(path: &Path) -> Option<PathBuf> {
+    let bytes = fs::read(path).ok()?;
+    let backup = path.with_extension("json.bak");
+    fs::write(&backup, bytes).ok()?;
+    Some(backup)
+}
+
+/// Baca satu slot tanpa pernah menghapus data lama.
+pub fn read_slot(dir: &Path, slot: usize) -> SlotLoad {
+    let Some(path) = slot_path(dir, slot) else {
+        return SlotLoad::Broken {
+            message: format!("nomor slot {slot} tidak valid"),
+            backup: None,
+        };
+    };
+
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return SlotLoad::Empty,
+        Err(err) => {
+            return SlotLoad::Broken {
+                message: format!("gagal membaca file: {err}"),
+                backup: None,
+            };
+        }
+    };
+
+    let value: Value = match serde_json::from_str(&raw) {
+        Ok(value) => value,
+        Err(err) => {
+            return SlotLoad::Broken {
+                message: format!("JSON rusak: {err}"),
+                backup: backup_broken(&path),
+            };
+        }
+    };
+
+    match migrate_value(value) {
+        Ok(data) => SlotLoad::Loaded(data),
+        Err(err) => SlotLoad::Broken {
+            message: migrate_error_message(&err),
+            backup: backup_broken(&path),
+        },
+    }
+}
+
+/// Daftar semua slot 1..=5 untuk layar pilih slot.
+pub fn list_slots(dir: &Path) -> Vec<(usize, SlotLoad)> {
+    (1..=MAX_SLOTS)
+        .map(|slot| (slot, read_slot(dir, slot)))
+        .collect()
+}
+
+/// Tulis save secara atomik (tulis file sementara lalu rename).
+pub fn save_slot(dir: &Path, slot: usize, data: &SaveData) -> Result<(), String> {
+    let path = slot_path(dir, slot).ok_or_else(|| format!("nomor slot {slot} tidak valid"))?;
+    fs::create_dir_all(dir).map_err(|err| format!("gagal membuat folder data: {err}"))?;
+
+    let json = serde_json::to_string_pretty(data)
+        .map_err(|err| format!("gagal serialisasi save: {err}"))?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|err| format!("gagal menulis save sementara: {err}"))?;
+    fs::rename(&tmp, &path).map_err(|err| format!("gagal memindahkan save: {err}"))?;
+    Ok(())
+}
+
+fn settings_path(dir: &Path) -> PathBuf {
+    dir.join("settings.json")
+}
+
+/// Muat pengaturan global; None bila belum ada atau rusak.
+pub fn load_settings(dir: &DataDir) -> Option<Settings> {
+    let raw = fs::read_to_string(settings_path(&dir.0)).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+/// Simpan pengaturan global secara atomik.
+pub fn save_settings(dir: &DataDir, settings: &Settings) -> Result<(), String> {
+    fs::create_dir_all(&dir.0).map_err(|err| format!("gagal membuat folder data: {err}"))?;
+    let json = serde_json::to_string_pretty(settings)
+        .map_err(|err| format!("gagal serialisasi pengaturan: {err}"))?;
+    let path = settings_path(&dir.0);
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|err| format!("gagal menulis pengaturan: {err}"))?;
+    fs::rename(&tmp, &path).map_err(|err| format!("gagal memindahkan pengaturan: {err}"))?;
+    Ok(())
+}

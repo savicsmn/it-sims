@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Build APK Android (cargo-ndk + Gradle).
-# Catatan Milestone 0: proyek Gradle di android/ baru dibuat pada Milestone 1.
-# Script ini sudah menyiapkan lingkungan NDK dan memanggil cargo-ndk; bila
-# proyek Gradle belum ada, ia berhenti dengan pesan jelas.
+# Script menyiapkan lingkungan NDK, memanggil cargo-ndk untuk arm64-v8a,
+# lalu Gradle untuk merakit APK debug/release.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 export PATH="$HOME/.cargo/bin:$PATH"
+
+# Gradle 8.6/AGP 8.4 butuh JDK 17; sistem bisa saja memakai JDK lebih baru.
+if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+  export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
 
 ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}"
 NDK_VERSION="${NDK_VERSION:-27.2.12479018}"
@@ -24,23 +29,27 @@ if [ ! -d "$ANDROID_NDK_HOME" ]; then
 fi
 
 if [ ! -x "$ROOT/android/gradlew" ]; then
-  echo "[build-apk] proyek Gradle android/ belum ada (baru dibuat di Milestone 1)." >&2
+  echo "[build-apk] proyek Gradle android/ tidak ditemukan." >&2
   echo "[build-apk] Lingkungan NDK siap di: $ANDROID_NDK_HOME" >&2
   exit 1
 fi
 
 MODE="${1:-debug}"
 if [ "$MODE" = "release" ]; then
-  PROFILE_FLAG="--release"
+  PROFILE_ARGS=(--release)
   GRADLE_TASK="assembleRelease"
 else
-  PROFILE_FLAG=""
+  # Debug build dengan simbol di-strip agar APK debug tetap ringan (~140 MB, bukan 1 GB).
+  PROFILE_ARGS=(--config 'profile.dev.strip="symbols"')
   GRADLE_TASK="assembleDebug"
 fi
 
 mkdir -p android/app/src/main/jniLibs
-# shellcheck disable=SC2086
-cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --lib $PROFILE_FLAG
+# Platform (API level) harus sama dengan minSdk di android/app/build.gradle (28);
+# default cargo-ndk 21 tidak punya libaaudio untuk audio Bevy.
+cargo ndk -t arm64-v8a -P 28 -o android/app/src/main/jniLibs build --lib "${PROFILE_ARGS[@]}"
+# APK lama dihapus agar Gradle menulis ulang dari nol (menghindari APK korup/menggembung).
+rm -f android/app/build/outputs/apk/debug/*.apk android/app/build/outputs/apk/release/*.apk
 (cd android && ./gradlew "$GRADLE_TASK")
 
 echo "[build-apk] APK dibuat di bawah android/app/build/outputs/apk/"

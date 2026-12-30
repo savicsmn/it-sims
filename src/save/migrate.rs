@@ -1,8 +1,13 @@
 //! Migrasi versi save. Save lama tidak boleh rusak diam-diam.
+//!
+//! Versi 1 (Milestone 0) hanya berisi field inti. Versi 2 menambah progres
+//! tutorial, status hari ini, bahasa, cap waktu, dan statistik shift.
 
+use serde::Deserialize;
 use serde_json::Value;
 
-use super::model::{SAVE_VERSION, SaveData};
+use super::model::{CareerPath, SAVE_VERSION, SaveData};
+use crate::i18n::Lang;
 
 /// Kegagalan migrasi save.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,20 +18,83 @@ pub enum MigrateError {
     InvalidFormat(String),
 }
 
+#[derive(Debug, Deserialize)]
+struct SaveV1 {
+    #[allow(dead_code)]
+    save_version: u32,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    path: CareerPath,
+    #[serde(default)]
+    company: String,
+    #[serde(default)]
+    rank: String,
+    #[serde(default)]
+    xp: u32,
+    #[serde(default = "default_reputation")]
+    reputation: i32,
+    #[serde(default)]
+    money: u32,
+    #[serde(default = "default_day")]
+    day: u32,
+}
+
+fn default_reputation() -> i32 {
+    70
+}
+
+fn default_day() -> u32 {
+    1
+}
+
+fn migrate_v1(value: Value) -> Result<SaveData, MigrateError> {
+    let old: SaveV1 = serde_json::from_value(value)
+        .map_err(|err| MigrateError::InvalidFormat(err.to_string()))?;
+
+    let company = match old.company.as_str() {
+        "" | "ISP Lokal" => "local_isp".to_string(),
+        other => other.to_string(),
+    };
+    let rank = match old.rank.as_str() {
+        "" | "Junior NOC" | "junior_noc" => "junior_noc".to_string(),
+        other => other.to_string(),
+    };
+
+    Ok(SaveData {
+        save_version: SAVE_VERSION,
+        name: old.name,
+        path: old.path,
+        company,
+        rank,
+        xp: old.xp,
+        reputation: old.reputation,
+        money: old.money,
+        day: old.day.max(1),
+        tutorial_done: false,
+        resolved_today: false,
+        language: Lang::Id,
+        saved_at: 0,
+        shifts_worked: 0,
+        incidents_resolved: 0,
+    })
+}
+
 /// Naikkan save versi lama ke versi terbaru.
 ///
-/// Saat ini hanya versi 1 yang ada; versi lain ditolak dengan error agar
-/// pemanggil bisa membuat backup file lama dan memberi pesan ke pemain.
+/// Versi yang belum dikenal ditolak dengan error agar pemanggil bisa membuat
+/// backup file lama dan memberi pesan ke pemain, bukan menghapus data.
 pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
     let version = value
         .get("save_version")
         .and_then(Value::as_u64)
-        .ok_or_else(|| MigrateError::InvalidFormat("field save_version tidak ada".to_string()))?
-        as u32;
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| MigrateError::InvalidFormat("field save_version tidak ada".to_string()))?;
 
-    if version != SAVE_VERSION {
-        return Err(MigrateError::UnsupportedVersion(version));
+    match version {
+        1 => migrate_v1(value),
+        v if v == SAVE_VERSION => serde_json::from_value(value)
+            .map_err(|err| MigrateError::InvalidFormat(err.to_string())),
+        other => Err(MigrateError::UnsupportedVersion(other)),
     }
-
-    serde_json::from_value(value).map_err(|err| MigrateError::InvalidFormat(err.to_string()))
 }

@@ -3263,6 +3263,7 @@ name = "it-sims"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "ron",
  "serde",
  "serde_json",
 ]

@@ -1,7 +1,6 @@
 //! IT SIMS — pustaka logika permainan.
 //!
 //! Modul di sini mengikuti struktur folder SPESIFIKASI-AI.md Bagian 4.
-//! Milestone 0 hanya menyiapkan kerangka; isi gameplay menyusul per milestone.
 //! `network/` wajib murni logika (tanpa ketergantungan Bevy UI) agar bisa diuji.
 
 pub mod audio;
@@ -21,3 +20,87 @@ pub mod states;
 pub mod tutorial;
 pub mod ui;
 pub mod world;
+
+use bevy::log::{Level, LogPlugin};
+use bevy::prelude::*;
+use bevy::window::WindowResolution;
+
+use devices::DevicesPlugin;
+use i18n::I18nPlugin;
+use incidents::IncidentsPlugin;
+use player::PlayerPlugin;
+use save::SavePlugin;
+use settings::SettingsPlugin;
+use shift::ShiftPlugin;
+use states::GameState;
+use tutorial::TutorialPlugin;
+use ui::UiPlugin;
+use ui::dialogs::DialogsPlugin;
+use world::WorldPlugin;
+
+/// Bangun aplikasi permainan lengkap. Dipisah dari `main` agar bisa diuji.
+pub fn build_app() -> App {
+    let mut app = App::new();
+
+    let window = Window {
+        title: "IT SIMS".to_string(),
+        resolution: WindowResolution::new(1280, 720),
+        ..default()
+    };
+    #[cfg(target_os = "android")]
+    let window = {
+        let mut w = window;
+        w.mode =
+            bevy::window::WindowMode::BorderlessFullscreen(bevy::window::MonitorSelection::Primary);
+        w.resizable = false;
+        w
+    };
+
+    let plugins = DefaultPlugins
+        .set(LogPlugin {
+            level: Level::INFO,
+            filter: "wgpu=error,naga=warn,bevy_render=warn,bevy_ecs=warn,bevy_asset=warn"
+                .to_string(),
+            ..default()
+        })
+        .set(WindowPlugin {
+            primary_window: Some(window),
+            ..default()
+        });
+
+    app.add_plugins(plugins)
+        .add_plugins(I18nPlugin)
+        .add_plugins(SavePlugin)
+        .add_plugins(SettingsPlugin)
+        .add_plugins(CareerPluginMarker)
+        .add_plugins(network::NetworkPlugin)
+        .add_plugins(DevicesPlugin)
+        .add_plugins(WorldPlugin)
+        .add_plugins(PlayerPlugin)
+        .add_plugins(IncidentsPlugin)
+        .add_plugins(ShiftPlugin)
+        .add_plugins(TutorialPlugin)
+        .add_plugins(UiPlugin)
+        .add_plugins(DialogsPlugin)
+        .add_plugins(config_ui::ConfigUiPlugin)
+        .init_state::<GameState>()
+        .init_state::<states::ShiftPhase>()
+        .init_resource::<states::ActiveOverlay>();
+
+    #[cfg(target_os = "android")]
+    app.insert_resource(bevy::winit::WinitSettings::mobile());
+
+    app
+}
+
+/// Penanda plugin karier (sistem aktual menyusul M3).
+struct CareerPluginMarker;
+impl Plugin for CareerPluginMarker {
+    fn build(&self, _app: &mut App) {}
+}
+
+/// Entry point bersama desktop dan Android (via `#[bevy_main]`).
+#[bevy_main]
+pub fn main() {
+    build_app().run();
+}

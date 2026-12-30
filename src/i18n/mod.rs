@@ -1,2 +1,141 @@
 //! Lokalisasi id/en dari `assets/i18n/*.json`.
-//! TODO(Milestone 1): pemuat tabel kunci dan penggantian bahasa tanpa restart.
+//!
+//! Semua teks UI, tutorial, dan pesan mentor wajib lewat kunci di sini.
+//! Berkas JSON ditanam saat kompilasi agar tetap terbaca di Android tanpa IO
+//! tambahan; tes `tests/i18n.rs` memastikan kedua bahasa punya kunci sama.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+const ID_JSON: &str = include_str!("../../assets/i18n/id.json");
+const EN_JSON: &str = include_str!("../../assets/i18n/en.json");
+
+/// Bahasa yang didukung.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum Lang {
+    #[default]
+    Id,
+    En,
+}
+
+impl Lang {
+    /// Bahasa lain untuk tombol ganti bahasa.
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::Id => Self::En,
+            Self::En => Self::Id,
+        }
+    }
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Id => "id",
+            Self::En => "en",
+        }
+    }
+}
+
+type Bundle = BTreeMap<String, String>;
+
+fn parse_bundle(json: &str) -> Bundle {
+    serde_json::from_str(json).expect("assets/i18n JSON harus valid")
+}
+
+/// Sumber teks dua bahasa. Ini resource Bevy sekaligus tabel terjemahan.
+#[derive(Resource, Debug, Clone)]
+pub struct Locale {
+    pub lang: Lang,
+    id: Bundle,
+    en: Bundle,
+}
+
+impl Default for Locale {
+    fn default() -> Self {
+        Self::new(Lang::Id)
+    }
+}
+
+impl Locale {
+    pub fn new(lang: Lang) -> Self {
+        Self {
+            lang,
+            id: parse_bundle(ID_JSON),
+            en: parse_bundle(EN_JSON),
+        }
+    }
+
+    pub fn set_lang(&mut self, lang: Lang) {
+        if self.lang != lang {
+            self.lang = lang;
+        }
+    }
+
+    fn bundle(&self) -> &Bundle {
+        match self.lang {
+            Lang::Id => &self.id,
+            Lang::En => &self.en,
+        }
+    }
+
+    /// Ambil teks untuk kunci; bila kunci hilang, tampilkan kuncinya agar
+    /// masalah cepat terlihat saat pengujian.
+    pub fn t(&self, key: &str) -> String {
+        self.t_params(key, &[])
+    }
+
+    /// Ambil teks lalu ganti placeholder `{nama}` dengan nilai yang diberikan.
+    pub fn t_params(&self, key: &str, params: &[(&str, String)]) -> String {
+        let mut out = self
+            .bundle()
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| key.to_string());
+        for (name, value) in params {
+            out = out.replace(&format!("{{{name}}}"), value);
+        }
+        out
+    }
+
+    /// True bila kunci ada di kedua bahasa.
+    pub fn has_key_both(&self, key: &str) -> bool {
+        self.id.contains_key(key) && self.en.contains_key(key)
+    }
+}
+
+/// Penanda komponen teks yang isinya diambil dari tabel i18n.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct I18nText {
+    pub key: &'static str,
+}
+
+impl I18nText {
+    pub const fn new(key: &'static str) -> Self {
+        Self { key }
+    }
+}
+
+/// Perbarui semua teks berpenanda saat bahasa berganti atau komponen baru muncul.
+pub fn refresh_i18n_texts(locale: Res<Locale>, mut texts: Query<(&I18nText, &mut Text)>) {
+    for (marker, mut text) in &mut texts {
+        let next = locale.t(marker.key);
+        if text.as_str() != next {
+            **text = next;
+        }
+    }
+}
+
+pub struct I18nPlugin;
+
+impl Plugin for I18nPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Locale>()
+            .add_systems(Update, refresh_i18n_texts);
+    }
+}
+
+/// Data mentah untuk tes paritas kunci (tidak dipakai gameplay).
+pub fn raw_bundles() -> (&'static str, &'static str) {
+    (ID_JSON, EN_JSON)
+}

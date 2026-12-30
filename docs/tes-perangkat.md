@@ -1,23 +1,49 @@
 # Tes Perangkat — IT SIMS
 
-Template log tes manual di HP. Minimal satu HP kentang (RAM 3–4 GB) dan satu HP menengah.
+Log tes manual di HP. Minimal satu HP kentang (RAM 3–4 GB) dan satu HP menengah.
 
 ## Perangkat uji
 
 | Perangkat | RAM | Android | Catatan |
 |---|---|---|---|
-| (belum diuji) | | | |
+| (belum diuji di HP fisik) | | | APK debug Milestone 1 dibangun di Codespace |
 
 ## Log per versi
 
-Belum ada APK yang dibangun. Milestone 0 hanya menyiapkan repo, toolchain, dan CI;
-APK debug pertama keluar di Milestone 1.
+### Milestone 1 — APK debug `0.1.0-m1`
 
-## Checklist Milestone 1 (diisi saat APK tersedia)
+APK debug: `android/app/build/outputs/apk/debug/app-debug.apk` (arm64-v8a, minSdk 28,
+targetSdk 35, landscape, tanpa izin INTERNET).
+
+Cara pasang di HP Android:
+
+1. Salin `app-debug.apk` ke HP (kabel USB atau transfer file lain).
+2. Izinkan "Instal aplikasi tidak dikenal" untuk aplikasi file manager di
+   Pengaturan → Aplikasi → Instal aplikasi tidak dikenal.
+3. Buka file APK → Instal → Buka aplikasi "IT SIMS".
+4. Alternatif dengan ADB: `adb install -r app-debug.apk` lalu `adb shell monkey -p id.itsims.game 1`.
+
+Checklist Milestone 1 (isi saat diuji di HP):
 
 - [ ] APK debug terpasang di HP pemilik.
-- [ ] Bisa jalan di ruangan NOC.
-- [ ] Menyelesaikan insiden DNS salah dengan IP/DNS bebas yang logis.
-- [ ] Tutup shift berhasil.
-- [ ] Keluar-masuk game, progres tetap.
-- [ ] FPS preset Rendah (target 30 FPS stabil).
+- [ ] Bisa jalan di ruangan NOC (glTF katalog tampil, tidak crash).
+- [ ] Menu → pilih slot → buat karakter (jalur NOC) → tutorial 5 halaman → briefing → mulai shift.
+- [ ] Kontrol sentuh: joystick kiri jalan, geser kanan lihat, tombol Interaksi mendekat ke router.
+- [ ] Insiden DNS salah: buka form router (tombol Interaksi), isi IP LAN dan DNS bebas yang logis
+      (mis. LAN `172.16.44.1/24`, DNS `198.51.100.53` atau `10.77.3.53` bila LAN mencakup itu),
+      tekan Uji lalu Terapkan → insiden selesai, XP +40, reputasi +1, LED router hijau.
+- [ ] Config yang salah ditolak dengan penjelasan mentor (mis. DNS `10.99.0.53`).
+- [ ] Peta/Dashboard menampilkan status node dan config router.
+- [ ] Tutup shift (shift selesai setelah 8 menit nyata) → layar rekap (XP, gaji, reputasi) →
+      Hari Berikutnya atau Menu Utama.
+- [ ] Keluar-masuk game (force close lalu buka lagi), progres tetap (hari, XP, reputasi, uang).
+- [ ] Slot rusak dicadangkan ke `slotN.json.bak` dan tidak dihapus.
+- [ ] Pengaturan: bahasa Indonesia/English berganti, preset grafik Rendah/Sedang/Tinggi,
+      sensitivitas, volume, auto-downgrade.
+- [ ] FPS preset Rendah (target 30 FPS stabil) — catat FPS dan perangkat.
+
+Catatan hasil uji:
+
+| Tanggal | Perangkat | Hasil | FPS Rendah | Catatan |
+|---|---|---|---|---|
+| (belum diuji) | | | | |

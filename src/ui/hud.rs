@@ -1,2 +1,406 @@
-//! HUD shift: jam, alert, XP, reputasi, uang.
-//! TODO(Milestone 1).
+//! HUD shift: jam, alert, XP, reputasi, uang, prompt interaksi, joystick.
+
+use bevy::prelude::*;
+
+use crate::career::xp::next_promotion_xp;
+use crate::i18n::Locale;
+use crate::incidents::{ActiveIncident, IncidentStatus};
+use crate::player::interact::InteractionState;
+use crate::player::touch::TouchControls;
+use crate::save::ActiveGame;
+use crate::shift::clock::{ShiftClock, format_game_time, format_remaining};
+use crate::states::{ActiveOverlay, GameState, ShiftPhase};
+use crate::ui::actions::UiAction;
+use crate::ui::theme::{self, HudUi};
+
+/// Field teks HUD yang diperbarui tiap frame.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudField {
+    Day,
+    Time,
+    Rank,
+    Rep,
+    Money,
+    Alert,
+    Prompt,
+    Toast,
+}
+
+#[derive(Component)]
+pub struct JoystickBase;
+#[derive(Component)]
+pub struct JoystickKnob;
+
+/// Pesan singkat sementara (mis. "Tersimpan").
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Toast {
+    pub message: String,
+    pub remaining: f32,
+}
+
+impl Toast {
+    pub fn show_text(&mut self, message: String) {
+        self.message = message;
+        self.remaining = 2.2;
+    }
+}
+
+/// Format rupiah dengan titik ribuan, mis. 150000 -> "150.000".
+pub fn format_rupiah(value: u32) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (idx, ch) in digits.chars().enumerate() {
+        if idx > 0 && (digits.len() - idx) % 3 == 0 {
+            out.push('.');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn mix(base: Color, alpha: f32) -> Color {
+    let s = base.to_srgba();
+    Color::srgba(s.red, s.green, s.blue, alpha)
+}
+
+/// Bangun HUD saat memasuki state Shift.
+pub fn spawn_hud(mut commands: Commands) {
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: percent(100),
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                ..default()
+            },
+            HudUi,
+        ))
+        .with_children(|root| {
+            // Panel kiri atas: hari, jam, karier, uang, alert.
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(14),
+                    top: px(12),
+                    width: px(320),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
+                    padding: UiRect::all(px(10)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(8)),
+                    ..default()
+                },
+                BackgroundColor(mix(theme::PANEL, 0.82)),
+                BorderColor::all(theme::BUTTON_BORDER),
+            ))
+            .with_children(|panel| {
+                panel.spawn((
+                    Text::new(""),
+                    HudField::Day,
+                    theme::font(16.0),
+                    TextColor(theme::TEXT),
+                ));
+                panel.spawn((
+                    Text::new(""),
+                    HudField::Time,
+                    theme::font(13.0),
+                    TextColor(theme::ACCENT),
+                ));
+                panel.spawn((
+                    Text::new(""),
+                    HudField::Rank,
+                    theme::font(12.0),
+                    TextColor(theme::TEXT_DIM),
+                ));
+                panel.spawn((
+                    Text::new(""),
+                    HudField::Rep,
+                    theme::font(12.0),
+                    TextColor(theme::TEXT_DIM),
+                ));
+                panel.spawn((
+                    Text::new(""),
+                    HudField::Money,
+                    theme::font(12.0),
+                    TextColor(theme::ACCENT_WARM),
+                ));
+                panel.spawn((
+                    Text::new(""),
+                    HudField::Alert,
+                    theme::font(12.0),
+                    TextColor(theme::TEXT),
+                ));
+            });
+
+            // Tombol kanan atas: Peta dan Jeda.
+            root.spawn((Node {
+                position_type: PositionType::Absolute,
+                right: px(14),
+                top: px(12),
+                flex_direction: FlexDirection::Row,
+                column_gap: px(8),
+                ..default()
+            },))
+                .with_children(|row| {
+                    row.spawn(theme::button_i18n(UiAction::OpenMap, "hud.map", 100.0));
+                    row.spawn(theme::button_i18n(UiAction::ShiftPause, "hud.pause", 100.0));
+                });
+
+            // Crosshair.
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(50),
+                    top: percent(50),
+                    width: px(6),
+                    height: px(6),
+                    margin: UiRect::all(px(-3)),
+                    border_radius: BorderRadius::all(px(3)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.95, 1.0, 1.0, 0.85)),
+            ));
+
+            // Toast di tengah atas.
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(50),
+                    top: px(14),
+                    margin: UiRect::left(px(-120)),
+                    width: px(240),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                children![(
+                    Text::new(""),
+                    HudField::Toast,
+                    theme::font(14.0),
+                    TextColor(theme::OK)
+                )],
+            ));
+
+            // Prompt interaksi di tengah bawah.
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                left: percent(50),
+                bottom: px(92),
+                margin: UiRect::left(px(-170)),
+                width: px(340),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(4),
+                ..default()
+            })
+            .with_children(|prompt| {
+                prompt.spawn((
+                    HudField::Prompt,
+                    Text::new(""),
+                    theme::font(15.0),
+                    TextColor(theme::TEXT),
+                ));
+            });
+
+            // Tombol Interaksi kanan bawah (untuk sentuh).
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(22),
+                    bottom: px(26),
+                    ..default()
+                },
+                children![theme::button_i18n(
+                    UiAction::Interact,
+                    "hud.interact",
+                    150.0
+                )],
+            ));
+
+            // Joystick kiri bawah.
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(64),
+                    bottom: px(52),
+                    width: px(140),
+                    height: px(140),
+                    border_radius: BorderRadius::all(px(70)),
+                    border: UiRect::all(px(2)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.1, 0.16, 0.2, 0.35)),
+                BorderColor::all(Color::srgba(0.5, 0.7, 0.8, 0.35)),
+                JoystickBase,
+            ));
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(106),
+                    bottom: px(94),
+                    width: px(56),
+                    height: px(56),
+                    border_radius: BorderRadius::all(px(28)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.35, 0.85, 0.8, 0.55)),
+                JoystickKnob,
+            ));
+        });
+}
+
+/// Perbarui semua teks HUD tiap frame.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn refresh_hud(
+    locale: Res<Locale>,
+    game: Res<ActiveGame>,
+    clock: Res<ShiftClock>,
+    incident: Res<ActiveIncident>,
+    interaction: Res<InteractionState>,
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
+    overlay: Res<ActiveOverlay>,
+    mut toast: ResMut<Toast>,
+    time: Res<Time>,
+    mut roots: Query<&mut Node, (With<HudUi>, Without<JoystickKnob>, Without<JoystickBase>)>,
+    mut texts: Query<(&HudField, &mut Text)>,
+) {
+    if *state.get() != GameState::Shift {
+        return;
+    }
+    toast.remaining = (toast.remaining - time.delta_secs()).max(0.0);
+
+    let show = matches!(*phase.get(), ShiftPhase::Working | ShiftPhase::Paused);
+    for mut node in &mut roots {
+        let target = if show { Display::Flex } else { Display::None };
+        if node.display != target {
+            node.display = target;
+        }
+    }
+    if !show {
+        return;
+    }
+
+    let data = &game.data;
+    let day_line = locale.t_params("hud.day", &[("day", data.day.to_string())]);
+    let time_line = locale.t_params(
+        "hud.time",
+        &[
+            ("time", format_game_time(&clock)),
+            ("remain", format_remaining(clock.remaining())),
+        ],
+    );
+    let rank_name = locale.t(&format!("rank.{}", data.rank));
+    let next_xp = next_promotion_xp(&data.rank)
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "MAX".to_string());
+    let rank_line = locale.t_params(
+        "hud.rank",
+        &[
+            ("rank", rank_name),
+            ("xp", data.xp.to_string()),
+            ("next", next_xp),
+        ],
+    );
+    let rep_line = locale.t_params("hud.reputation", &[("value", data.reputation.to_string())]);
+    let money_line = locale.t_params("hud.money", &[("money", format_rupiah(data.money))]);
+
+    let alert_line = match incident.status {
+        IncidentStatus::Active => {
+            let kind = incident.kind.expect("insiden aktif punya jenis");
+            format!(
+                "{} - {}\n{} - {}",
+                locale.t("hud.alert_label"),
+                locale.t(kind.title_key()),
+                locale.t(kind.summary_key()),
+                locale.t_params(
+                    "hud.alert_sla",
+                    &[(
+                        "time",
+                        crate::incidents::format_mmss(incident.sla_remaining)
+                    )]
+                )
+            )
+        }
+        IncidentStatus::Resolved => locale.t("hud.alert_resolved"),
+        IncidentStatus::Failed => locale.t("hud.alert_failed"),
+        IncidentStatus::Inactive => locale.t("hud.alert_none"),
+    };
+
+    let prompt_line = if interaction.router_in_range && *overlay == ActiveOverlay::None {
+        if cfg!(target_os = "android") {
+            locale.t("hud.prompt.router")
+        } else {
+            format!(
+                "{} - {}",
+                locale.t("hud.prompt.router"),
+                locale.t("hud.prompt.desktop")
+            )
+        }
+    } else {
+        String::new()
+    };
+
+    let toast_line = if toast.remaining > 0.0 {
+        toast.message.clone()
+    } else {
+        String::new()
+    };
+
+    for (field, mut text) in &mut texts {
+        let value = match field {
+            HudField::Day => &day_line,
+            HudField::Time => &time_line,
+            HudField::Rank => &rank_line,
+            HudField::Rep => &rep_line,
+            HudField::Money => &money_line,
+            HudField::Alert => &alert_line,
+            HudField::Prompt => &prompt_line,
+            HudField::Toast => &toast_line,
+        };
+        if text.as_str() != value.as_str() {
+            **text = value.clone();
+        }
+    }
+}
+
+/// Perbarui tampilan joystick dari state sentuh.
+pub fn refresh_joystick(
+    touch: Res<TouchControls>,
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
+    mut base: Query<&mut Node, (With<JoystickBase>, Without<JoystickKnob>)>,
+    mut knob: Query<&mut Node, (With<JoystickKnob>, Without<JoystickBase>)>,
+) {
+    let visible =
+        *state.get() == GameState::Shift && *phase.get() == ShiftPhase::Working && touch.used_touch;
+    for mut node in &mut base {
+        let target = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != target {
+            node.display = target;
+        }
+    }
+    for mut node in &mut knob {
+        let target = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != target {
+            node.display = target;
+        }
+        let left = px(106.0 + touch.knob.x * 42.0);
+        let bottom = px(94.0 - touch.knob.y * 42.0);
+        if node.left != left {
+            node.left = left;
+        }
+        if node.bottom != bottom {
+            node.bottom = bottom;
+        }
+    }
+}
