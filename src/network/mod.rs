@@ -8,14 +8,23 @@ pub mod model;
 pub mod simulate;
 pub mod validate;
 
-use model::RouterConfig;
+use model::{NetworkState, RouterConfig};
 
-/// Plugin jaringan: resource config router tepi. Logika validasi tetap murni
-/// dan dapat diuji tanpa menjalankan Bevy.
+/// Plugin jaringan: resource `RouterConfig` (M1) dan `NetworkState` (M2).
+/// Logika validasi dan simulasi tetap murni dan dapat diuji tanpa Bevy.
 pub struct NetworkPlugin;
 
 impl Plugin for NetworkPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<RouterConfig>();
+        app.init_resource::<RouterConfig>()
+            .init_resource::<NetworkState>()
+            .add_systems(Update, sync_router_config_to_graph);
+    }
+}
+
+/// Sinkronkan perubahan `RouterConfig` (form M1) ke node `router-core` di graf.
+fn sync_router_config_to_graph(router: Res<RouterConfig>, mut network: ResMut<NetworkState>) {
+    if router.is_changed() {
+        network.sync_from_router_config(&router);
     }
 }

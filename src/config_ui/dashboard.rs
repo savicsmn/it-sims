@@ -1,63 +1,31 @@
-//! Peta & dashboard jaringan ringkas untuk Milestone 1.
+//! Peta & dashboard jaringan hidup (Milestone 2).
 
 use bevy::prelude::*;
 
+use crate::config_ui::map::{build_map_snapshot, link_color, spawn_map_nodes_row};
 use crate::devices::led::NetworkStatus;
 use crate::i18n::Locale;
 use crate::incidents::{ActiveIncident, IncidentStatus};
-use crate::network::model::RouterConfig;
+use crate::network::model::{NetworkState, RouterConfig};
 use crate::network::simulate::simulate_client;
+use crate::network::validate::validate_network;
 use crate::ui::actions::UiAction;
 use crate::ui::theme::{self, ModalUi};
 
-fn node_box(
-    locale: &Locale,
-    name_key: &'static str,
-    status_key: &'static str,
-    ok: bool,
-) -> impl Bundle {
-    let color = if ok { theme::OK } else { theme::DANGER };
-    (
-        Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            row_gap: px(4),
-            padding: UiRect::axes(px(4), px(10)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
-            ..default()
-        },
-        BackgroundColor(theme::PANEL_LIGHT),
-        BorderColor::all(color),
-        children![
-            (
-                Text::new(locale.t(name_key)),
-                theme::font(13.0),
-                TextColor(theme::TEXT),
-            ),
-            (
-                Text::new(locale.t(status_key)),
-                theme::font(12.0),
-                TextColor(color)
-            ),
-        ],
-    )
-}
-
-/// Bangun overlay peta/dashboard. Dipanggil saat overlay berpindah ke Map.
+/// Bangun overlay peta & dashboard hidup. Dipanggil saat overlay berpindah ke Map.
 pub fn spawn_dashboard_ui(
     commands: &mut Commands,
     locale: &Locale,
     router: &RouterConfig,
     incident: &ActiveIncident,
     status: &NetworkStatus,
+    network: &NetworkState,
 ) -> Entity {
     let sim = simulate_client(router);
     let healthy = *status == NetworkStatus::Healthy && sim.web_ok;
     let dns_ok = sim.ping_dns_ok;
+    let snapshot = build_map_snapshot(network);
+    let issues = validate_network(network);
 
     let root = commands
         .spawn((
@@ -72,7 +40,7 @@ pub fn spawn_dashboard_ui(
                 padding: UiRect::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.01, 0.02, 0.8)),
+            BackgroundColor(Color::srgba(0.0, 0.01, 0.02, 0.82)),
             ModalUi,
         ))
         .id();
@@ -83,19 +51,20 @@ pub fn spawn_dashboard_ui(
                 Node {
                     width: percent(96),
                     height: percent(94),
-                    max_width: px(1100),
+                    max_width: px(1120),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
-                    padding: UiRect::all(px(16)),
+                    row_gap: px(8),
+                    padding: UiRect::all(px(14)),
                     border: UiRect::all(px(1)),
                     border_radius: BorderRadius::all(px(10)),
+                    overflow: Overflow::clip(),
                     ..default()
                 },
                 BackgroundColor(theme::PANEL),
                 BorderColor::all(theme::BUTTON_BORDER),
             ))
             .with_children(|panel| {
-                // Header.
+                // Header dengan tombol Terminal dan Tutup.
                 panel
                     .spawn(Node {
                         width: percent(100),
@@ -107,127 +76,168 @@ pub fn spawn_dashboard_ui(
                     .with_children(|header| {
                         header.spawn((
                             Text::new(locale.t("dashboard.title")),
-                            theme::font(22.0),
+                            theme::font(20.0),
                             TextColor(theme::TEXT),
                         ));
-                        header.spawn(theme::button_i18n(
-                            UiAction::CloseOverlay,
-                            "dashboard.close",
-                            110.0,
-                        ));
+                        header
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                column_gap: px(6),
+                                ..default()
+                            })
+                            .with_children(|btns| {
+                                btns.spawn(theme::button_i18n(
+                                    UiAction::OpenTerminal,
+                                    "terminal.open",
+                                    110.0,
+                                ));
+                                btns.spawn(theme::button_i18n(
+                                    UiAction::CloseOverlay,
+                                    "dashboard.close",
+                                    100.0,
+                                ));
+                            });
                     });
 
-                // Baris node jaringan.
+                // Peta node jaringan berstatus.
+                spawn_map_nodes_row(panel, &snapshot);
+
+                // Baris bawah: kolom trafik + kolom info/alert/log.
                 panel
                     .spawn(Node {
                         width: percent(100),
+                        flex_grow: 1.0,
                         flex_direction: FlexDirection::Row,
-                        column_gap: px(6),
+                        column_gap: px(12),
                         ..default()
                     })
-                    .with_children(|row| {
-                        row.spawn(node_box(
-                            locale,
-                            "dashboard.node_internet",
-                            "dashboard.status_up",
-                            true,
-                        ));
-                        row.spawn(node_box(
-                            locale,
-                            "dashboard.node_router",
-                            "dashboard.status_up",
-                            true,
-                        ));
-                        row.spawn(node_box(
-                            locale,
-                            "dashboard.node_switch",
-                            "dashboard.status_up",
-                            true,
-                        ));
-                        row.spawn(node_box(
-                            locale,
-                            "dashboard.node_olt",
-                            "dashboard.status_up",
-                            true,
-                        ));
-                        row.spawn(node_box(
-                            locale,
-                            "dashboard.node_ap",
-                            "dashboard.status_up",
-                            true,
-                        ));
-                        row.spawn(node_box(
-                            locale,
-                            "dashboard.node_dns",
-                            if dns_ok {
-                                "dashboard.status_up"
-                            } else {
-                                "dashboard.status_warn"
+                    .with_children(|cols| {
+                        // Kolom kiri: trafik per link.
+                        cols.spawn((
+                            Node {
+                                flex_grow: 1.1,
+                                flex_basis: px(0),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: px(4),
+                                padding: UiRect::all(px(8)),
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(8)),
+                                ..default()
                             },
-                            dns_ok,
-                        ));
-                        row.spawn(node_box(
-                            locale,
-                            "dashboard.node_client",
-                            if healthy {
-                                "dashboard.status_up"
-                            } else {
-                                "dashboard.status_warn"
+                            BackgroundColor(theme::PANEL_LIGHT),
+                            BorderColor::all(theme::BUTTON_BORDER),
+                        ))
+                        .with_children(|left| {
+                            left.spawn((
+                                Text::new(locale.t("dashboard.traffic_title")),
+                                theme::font(14.0),
+                                TextColor(theme::ACCENT),
+                            ));
+                            for link in &snapshot.links {
+                                let color = link_color(link.state);
+                                let line = format!(
+                                    "{} -> {} [{}]  {:.0}%  {:.1}ms  loss {:.0}%",
+                                    link.from,
+                                    link.to,
+                                    link.media.as_str(),
+                                    link.utilization_pct,
+                                    link.latency_ms,
+                                    link.packet_loss_pct
+                                );
+                                left.spawn((Text::new(line), theme::font(11.0), TextColor(color)));
+                            }
+                        });
+
+                        // Kolom kanan: config router, validasi, alert, log.
+                        cols.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: px(4),
+                                padding: UiRect::all(px(8)),
+                                border: UiRect::all(px(1)),
+                                border_radius: BorderRadius::all(px(8)),
+                                ..default()
                             },
-                            healthy,
-                        ));
+                            BackgroundColor(theme::PANEL_LIGHT),
+                            BorderColor::all(theme::BUTTON_BORDER),
+                        ))
+                        .with_children(|right| {
+                            right.spawn((
+                                Text::new(locale.t("dashboard.config_title")),
+                                theme::font(14.0),
+                                TextColor(theme::ACCENT),
+                            ));
+                            let info = format!(
+                                "{}\n{}\n{}\n{}",
+                                locale
+                                    .t_params("dashboard.lan", &[("lan", router.lan.to_string())]),
+                                locale
+                                    .t_params("dashboard.dns", &[("dns", router.dns.to_string())]),
+                                locale.t_params(
+                                    "dashboard.gateway",
+                                    &[("gateway", router.gateway.to_string())]
+                                ),
+                                locale.t(if healthy && dns_ok {
+                                    "dashboard.dns_status_ok"
+                                } else {
+                                    "dashboard.dns_status_warn"
+                                }),
+                            );
+                            right.spawn((
+                                Text::new(info),
+                                theme::font(12.0),
+                                TextColor(theme::TEXT),
+                            ));
+
+                            let validation_summary = if issues.is_empty() {
+                                locale.t("dashboard.validation_ok")
+                            } else {
+                                locale.t_params(
+                                    "dashboard.validation_issues",
+                                    &[("count", issues.len().to_string())],
+                                )
+                            };
+                            right.spawn((
+                                Text::new(validation_summary),
+                                theme::font(12.0),
+                                TextColor(if issues.is_empty() {
+                                    theme::OK
+                                } else {
+                                    theme::ACCENT_WARM
+                                }),
+                            ));
+
+                            right.spawn((
+                                Text::new(locale.t("dashboard.alert_title")),
+                                theme::font(13.0),
+                                TextColor(theme::ACCENT_WARM),
+                            ));
+                            let alert_text = match incident.status {
+                                IncidentStatus::Active => format!(
+                                    "{} - {}\n{}",
+                                    locale.t("incident.dns.title"),
+                                    locale.t("incident.dns.summary"),
+                                    locale.t_params(
+                                        "hud.alert_sla",
+                                        &[(
+                                            "time",
+                                            crate::incidents::format_mmss(incident.sla_remaining)
+                                        )]
+                                    )
+                                ),
+                                IncidentStatus::Resolved => locale.t("hud.alert_resolved"),
+                                IncidentStatus::Failed => locale.t("hud.alert_failed"),
+                                IncidentStatus::Inactive => locale.t("dashboard.no_alert"),
+                            };
+                            right.spawn((
+                                Text::new(alert_text),
+                                theme::font(11.0),
+                                TextColor(theme::TEXT_DIM),
+                            ));
+                        });
                     });
-
-                // Info config router.
-                panel.spawn((
-                    Text::new(locale.t("dashboard.config_title")),
-                    theme::font(15.0),
-                    TextColor(theme::ACCENT),
-                ));
-                let info = format!(
-                    "{}\n{}\n{}\n{}",
-                    locale.t_params("dashboard.lan", &[("lan", router.lan.to_string())]),
-                    locale.t_params("dashboard.dns", &[("dns", router.dns.to_string())]),
-                    locale.t_params(
-                        "dashboard.gateway",
-                        &[("gateway", router.gateway.to_string())]
-                    ),
-                    locale.t(if dns_ok {
-                        "dashboard.dns_status_ok"
-                    } else {
-                        "dashboard.dns_status_warn"
-                    }),
-                );
-                panel.spawn((Text::new(info), theme::font(14.0), TextColor(theme::TEXT)));
-
-                // Alert aktif.
-                panel.spawn((
-                    Text::new(locale.t("dashboard.alert_title")),
-                    theme::font(15.0),
-                    TextColor(theme::ACCENT_WARM),
-                ));
-                let alert_text = match incident.status {
-                    IncidentStatus::Active => format!(
-                        "{} - {}\n{}",
-                        locale.t("incident.dns.title"),
-                        locale.t("incident.dns.summary"),
-                        locale.t_params(
-                            "hud.alert_sla",
-                            &[(
-                                "time",
-                                crate::incidents::format_mmss(incident.sla_remaining)
-                            )]
-                        )
-                    ),
-                    IncidentStatus::Resolved => locale.t("hud.alert_resolved"),
-                    IncidentStatus::Failed => locale.t("hud.alert_failed"),
-                    IncidentStatus::Inactive => locale.t("dashboard.no_alert"),
-                };
-                panel.spawn((
-                    Text::new(alert_text),
-                    theme::font(14.0),
-                    TextColor(theme::TEXT_DIM),
-                ));
             });
     });
     root

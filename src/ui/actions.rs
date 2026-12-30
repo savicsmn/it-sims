@@ -44,6 +44,7 @@ pub enum UiAction {
     RecapMenu,
     // HUD & overlay
     OpenMap,
+    OpenTerminal,
     CloseOverlay,
     Interact,
     // Form router
@@ -54,6 +55,14 @@ pub enum UiAction {
     FormBackspace,
     FormTest,
     FormApply,
+    // Terminal cepat (M2)
+    TerminalQuickPing,
+    TerminalQuickTrace,
+    TerminalQuickDns,
+    TerminalQuickTraffic,
+    TerminalQuickValidate,
+    TerminalQuickLog,
+    TerminalClear,
 }
 
 /// Antrean aksi UI; tiap sistem handler mengambil aksi yang dia tangani saja.

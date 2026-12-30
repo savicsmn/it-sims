@@ -612,3 +612,230 @@ pub fn refresh_form_ui(
 pub fn form_values(form: &RouterForm) -> (&str, &str) {
     (form.lan.as_str(), form.dns.as_str())
 }
+
+// ============================================================================
+// Form config multi-perangkat (Milestone 2 — SPESIFIKASI-AI.md Bagian 11)
+// ============================================================================
+
+/// Form config bebas untuk seluruh perangkat pada `NetworkState`.
+#[derive(Debug, Clone, Default)]
+pub struct DeviceConfigForm {
+    pub node_id: String,
+    pub iface_name: String,
+    pub ip_cidr: String,
+    pub gateway: String,
+    pub dns: String,
+    pub vlan: String,
+    pub mode_trunk: bool,
+    pub allowed_vlans: String,
+    pub dhcp_start: String,
+    pub dhcp_end: String,
+    pub nat: bool,
+    pub route_dst: String,
+    pub route_next_hop: String,
+    pub qos_guaranteed_mbps: String,
+    pub ap_ssid: String,
+    pub ap_channel: String,
+    pub ap_power_dbm: String,
+    pub pon_max_attenuation_db: String,
+}
+
+impl DeviceConfigForm {
+    /// Muat nilai saat ini dari node & interface tertentu di `NetworkState`.
+    pub fn load_from(
+        state: &crate::network::model::NetworkState,
+        node_id: &str,
+        iface_name: &str,
+    ) -> Option<Self> {
+        let node = state.node(node_id)?;
+        let iface = node.interface(iface_name)?;
+        Some(Self {
+            node_id: node_id.to_string(),
+            iface_name: iface_name.to_string(),
+            ip_cidr: iface.ip.map_or_else(String::new, |c| c.to_string()),
+            gateway: iface.gateway.map_or_else(String::new, |g| g.to_string()),
+            dns: iface
+                .dns
+                .first()
+                .map_or_else(String::new, |d| d.to_string()),
+            vlan: iface.vlan.to_string(),
+            mode_trunk: iface.mode == crate::network::model::PortMode::Trunk,
+            allowed_vlans: iface
+                .allowed_vlans
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            dhcp_start: iface
+                .dhcp_pool
+                .as_ref()
+                .map_or_else(String::new, |p| p.start.to_string()),
+            dhcp_end: iface
+                .dhcp_pool
+                .as_ref()
+                .map_or_else(String::new, |p| p.end.to_string()),
+            nat: iface.nat,
+            route_dst: iface
+                .routes
+                .first()
+                .map_or_else(String::new, |r| r.destination.to_string()),
+            route_next_hop: iface
+                .routes
+                .first()
+                .map_or_else(String::new, |r| r.next_hop.to_string()),
+            qos_guaranteed_mbps: iface
+                .qos
+                .first()
+                .map_or_else(String::new, |q| q.guaranteed_mbps.to_string()),
+            ap_ssid: iface
+                .ap
+                .as_ref()
+                .map_or_else(String::new, |a| a.ssid.clone()),
+            ap_channel: iface
+                .ap
+                .as_ref()
+                .map_or_else(String::new, |a| a.channel.to_string()),
+            ap_power_dbm: iface
+                .ap
+                .as_ref()
+                .map_or_else(String::new, |a| a.power_dbm.to_string()),
+            pon_max_attenuation_db: iface
+                .pon_profile
+                .as_ref()
+                .map_or_else(String::new, |p| format!("{:.1}", p.max_attenuation_db)),
+        })
+    }
+
+    /// Terapkan isian form ke salinan `NetworkState` dan jalankan seluruh
+    /// 15 aturan validasi. Perubahan hanya dikomit jika valid.
+    pub fn apply_to(
+        &self,
+        state: &mut crate::network::model::NetworkState,
+    ) -> Result<(), Vec<ValidationIssue>> {
+        use std::net::Ipv4Addr;
+        use std::str::FromStr;
+
+        use crate::network::model::{DhcpPool, Ipv4Cidr, PortMode, StaticRoute};
+        use crate::network::validate::{ValidationCode, validate_network};
+
+        let mut candidate = state.clone();
+        let mut parse_issues = Vec::new();
+
+        let Some(node) = candidate.node_mut(&self.node_id) else {
+            return Err(vec![
+                ValidationIssue::new(ValidationCode::IpFormat, "node").for_node(&self.node_id),
+            ]);
+        };
+        let Some(iface) = node.interface_mut(&self.iface_name) else {
+            return Err(vec![
+                ValidationIssue::new(ValidationCode::IpFormat, "iface").for_node(&self.node_id),
+            ]);
+        };
+
+        if !self.ip_cidr.trim().is_empty() {
+            match Ipv4Cidr::from_str(self.ip_cidr.trim()) {
+                Ok(cidr) => iface.ip = Some(cidr),
+                Err(_) => parse_issues.push(
+                    ValidationIssue::new(ValidationCode::IpFormat, "ip")
+                        .for_node(&self.node_id)
+                        .with_param("value", self.ip_cidr.trim()),
+                ),
+            }
+        }
+        if !self.gateway.trim().is_empty() {
+            match Ipv4Addr::from_str(self.gateway.trim()) {
+                Ok(gw) => iface.gateway = Some(gw),
+                Err(_) => parse_issues.push(
+                    ValidationIssue::new(ValidationCode::IpFormat, "gateway")
+                        .for_node(&self.node_id)
+                        .with_param("value", self.gateway.trim()),
+                ),
+            }
+        }
+        if !self.dns.trim().is_empty() {
+            match Ipv4Addr::from_str(self.dns.trim()) {
+                Ok(dns) => iface.dns = vec![dns],
+                Err(_) => parse_issues.push(
+                    ValidationIssue::new(ValidationCode::IpFormat, "dns")
+                        .for_node(&self.node_id)
+                        .with_param("value", self.dns.trim()),
+                ),
+            }
+        }
+        if let Ok(vlan) = self.vlan.trim().parse::<u16>() {
+            iface.vlan = vlan;
+        }
+        iface.mode = if self.mode_trunk {
+            PortMode::Trunk
+        } else {
+            PortMode::Access
+        };
+        if !self.allowed_vlans.trim().is_empty() {
+            iface.allowed_vlans = self
+                .allowed_vlans
+                .split(',')
+                .filter_map(|s| s.trim().parse::<u16>().ok())
+                .collect();
+        }
+        if !self.dhcp_start.trim().is_empty() && !self.dhcp_end.trim().is_empty() {
+            if let (Ok(start), Ok(end)) = (
+                Ipv4Addr::from_str(self.dhcp_start.trim()),
+                Ipv4Addr::from_str(self.dhcp_end.trim()),
+            ) {
+                let static_ips = iface
+                    .dhcp_pool
+                    .as_ref()
+                    .map_or_else(Vec::new, |p| p.static_ips.clone());
+                iface.dhcp_pool = Some(DhcpPool {
+                    start,
+                    end,
+                    static_ips,
+                });
+            }
+        }
+        iface.nat = self.nat;
+        if !self.route_dst.trim().is_empty() && !self.route_next_hop.trim().is_empty() {
+            if let (Ok(dst), Ok(nh)) = (
+                Ipv4Cidr::from_str(self.route_dst.trim()),
+                Ipv4Addr::from_str(self.route_next_hop.trim()),
+            ) {
+                iface.routes = vec![StaticRoute {
+                    destination: dst,
+                    next_hop: nh,
+                }];
+            }
+        }
+        if let Ok(mbps) = self.qos_guaranteed_mbps.trim().parse::<u32>()
+            && let Some(first) = iface.qos.first_mut()
+        {
+            first.guaranteed_mbps = mbps;
+        }
+        if let Some(ap) = iface.ap.as_mut() {
+            if !self.ap_ssid.trim().is_empty() {
+                ap.ssid = self.ap_ssid.trim().to_string();
+            }
+            if let Ok(ch) = self.ap_channel.trim().parse::<u8>() {
+                ap.channel = ch;
+            }
+            if let Ok(pwr) = self.ap_power_dbm.trim().parse::<u8>() {
+                ap.power_dbm = pwr;
+            }
+        }
+        if let Some(pon) = iface.pon_profile.as_mut()
+            && let Ok(db) = self.pon_max_attenuation_db.trim().parse::<f32>()
+        {
+            pon.max_attenuation_db = db;
+        }
+
+        if !parse_issues.is_empty() {
+            return Err(parse_issues);
+        }
+        let issues = validate_network(&candidate);
+        if issues.is_empty() {
+            *state = candidate;
+            Ok(())
+        } else {
+            Err(issues)
+        }
+    }
+}
