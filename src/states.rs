@@ -37,6 +37,7 @@ pub enum ActiveOverlay {
     None,
     Map,
     RouterConfig,
+    Terminal,
 }
 
 /// Apakah kontrol pemain (gerak, lihat, interaksi) boleh aktif sekarang.
