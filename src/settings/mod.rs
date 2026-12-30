@@ -1,12 +1,15 @@
 //! Pengaturan preset grafik, bahasa, sensitivitas, dan volume.
 //!
-//! Milestone 1: preset grafik dasar (bayangan + MSAA), bahasa, sensitivitas,
-//! dan volume. Penurunan resolusi render dan batas ukuran tekstur final
-//! dikerjakan bersama auto-downgrade FPS di Milestone 7.
+//! Preset grafik mengatur bayangan, MSAA, jumlah lampu, dan resolusi render
+//! (preset Rendah 0.75x sesuai SPESIFIKASI-AI.md Bagian 14). Auto-downgrade
+//! berbasis FPS tetap dikerjakan di Milestone 7.
 
 use bevy::audio::{GlobalVolume, Volume};
-use bevy::light::{DirectionalLightShadowMap, PointLightShadowMap};
+use bevy::camera::{ClearColorConfig, RenderTarget};
+use bevy::light::{CascadeShadowConfig, DirectionalLightShadowMap, PointLightShadowMap};
 use bevy::prelude::*;
+use bevy::render::render_resource::Extent3d;
+use bevy::window::PrimaryWindow;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::{Lang, Locale};
@@ -58,6 +61,30 @@ impl GraphicsPreset {
             Self::High => Msaa::Sample4,
         }
     }
+
+    /// Skala resolusi render kamera 3D (Bagian 14: Rendah 0.75x, Sedang/Tinggi 1.0x).
+    pub const fn render_scale(self) -> f32 {
+        match self {
+            Self::Low => 0.75,
+            Self::Medium | Self::High => 1.0,
+        }
+    }
+
+    /// Jumlah lampu PointLight ruangan yang dinyalakan (Rendah: lampu sederhana).
+    pub const fn point_lights(self) -> usize {
+        match self {
+            Self::Low => 1,
+            Self::Medium | Self::High => 3,
+        }
+    }
+
+    /// Jumlah cascade bayangan directional di preset non-Rendah.
+    pub const fn shadow_cascades(self) -> usize {
+        match self {
+            Self::Low => 1,
+            Self::Medium | Self::High => 4,
+        }
+    }
 }
 
 /// Resource pengaturan global (berlaku lintas slot).
@@ -101,6 +128,120 @@ impl Settings {
 #[derive(Component)]
 pub struct GraphicsValueText;
 
+/// Urutan lampu PointLight ruangan (0 = lampu plafon utama, dst).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomLight(pub usize);
+
+/// Kamera 3D pemain (hanya gambarnya, bukan entity Transform-nya).
+#[derive(Component)]
+pub struct PlayerRenderCamera;
+
+/// Texture target kamera 3D (diisi oleh plugin kamera dunia).
+#[derive(Resource, Debug, Clone, Default)]
+pub struct WorldRenderTarget {
+    pub image: Option<Handle<Image>>,
+}
+
+/// Ukuran texture target untuk skala render tertentu (minimal 1 piksel).
+pub fn scaled_render_size(width: u32, height: u32, scale: f32) -> (u32, u32) {
+    let w = ((width as f32) * scale).round().max(1.0) as u32;
+    let h = ((height as f32) * scale).round().max(1.0) as u32;
+    (w, h)
+}
+
+/// Ukuran texture render 3D berdasarkan ukuran fisik window dan skala preset.
+pub fn render_target_size(window: &Window, preset: GraphicsPreset) -> (u32, u32) {
+    scaled_render_size(
+        window.physical_width(),
+        window.physical_height(),
+        preset.render_scale(),
+    )
+}
+
+/// Pasang/hapus texture target kamera 3D sesuai skala render preset.
+/// Saat skala < 1.0 (Rendah 0.75x), kamera 3D menggambar ke texture kecil dan
+/// node [`WorldPreview`] menampilkannya fullscreen. Saat skala 1.0, kamera 3D
+/// menggambar langsung ke window dan node preview disembunyikan.
+pub fn apply_render_target(
+    settings: Res<Settings>,
+    render_target: Res<WorldRenderTarget>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut images: ResMut<Assets<Image>>,
+    mut previews: Query<&mut Node, With<WorldPreview>>,
+    mut cameras: Query<&mut RenderTarget, With<PlayerRenderCamera>>,
+    mut ui_cameras: Query<&mut Camera, (With<WorldUiCamera>, Without<PlayerRenderCamera>)>,
+) {
+    let Some(handle) = render_target.image.clone() else {
+        return;
+    };
+    let Ok(mut target) = cameras.single_mut() else {
+        return;
+    };
+    let scaled = settings.graphics.render_scale() < 1.0;
+
+    if scaled && let Ok(window) = windows.single() {
+        let (width, height) = render_target_size(window, settings.graphics);
+        let needs_resize = images
+            .get(&handle)
+            .is_some_and(|image| image.width() != width || image.height() != height);
+        if needs_resize && let Some(mut image) = images.get_mut(&handle) {
+            image.resize(Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            });
+        }
+    }
+
+    let want = if scaled {
+        RenderTarget::Image(handle.into())
+    } else {
+        RenderTarget::Window(bevy::window::WindowRef::Primary)
+    };
+    let changed = match (&*target, &want) {
+        (RenderTarget::Image(old), RenderTarget::Image(new)) => old.handle != new.handle,
+        (old, new) => std::mem::discriminant(old) != std::mem::discriminant(new),
+    };
+    if changed {
+        *target = want;
+    }
+
+    for mut node in &mut previews {
+        let want_display = if scaled { Display::Flex } else { Display::None };
+        if node.display != want_display {
+            node.display = want_display;
+        }
+    }
+
+    // Saat 3D menggambar ke texture (scaled), kamera UI harus membersihkan
+    // window sebelum menggambar preview + UI. Saat 3D menggambar langsung ke
+    // window, kamera UI tidak boleh menghapus hasil render 3D.
+    let want_clear = if scaled {
+        ClearColorConfig::Default
+    } else {
+        ClearColorConfig::None
+    };
+    for mut camera in &mut ui_cameras {
+        let differs = match (&camera.clear_color, &want_clear) {
+            (ClearColorConfig::Default, ClearColorConfig::Default) => false,
+            (ClearColorConfig::None, ClearColorConfig::None) => false,
+            (ClearColorConfig::Custom(old), ClearColorConfig::Custom(new)) => old != new,
+            _ => true,
+        };
+        if differs {
+            camera.clear_color = want_clear;
+        }
+    }
+}
+
+/// Kamera 2D yang menggambar preview 3D (bila diskalakan) dan seluruh UI ke window.
+#[derive(Component)]
+pub struct WorldUiCamera;
+
+/// Node UI fullscreen yang menampilkan texture hasil render 3D (di bawah semua UI).
+#[derive(Component)]
+pub struct WorldPreview;
+
 /// Komponen penanda untuk teks bahasa.
 #[derive(Component)]
 pub struct LanguageValueText;
@@ -111,7 +252,8 @@ pub fn apply_graphics_settings(
     mut point_shadow_maps: ResMut<PointLightShadowMap>,
     mut global_volume: ResMut<GlobalVolume>,
     mut cameras: Query<&mut Msaa, With<Camera3d>>,
-    mut lights: Query<&mut DirectionalLight>,
+    mut lights: Query<(&mut DirectionalLight, &mut CascadeShadowConfig)>,
+    mut room_lights: Query<(&RoomLight, &mut Visibility)>,
 ) {
     let size = settings.graphics.shadow_map_size();
     if shadow_maps.size != size {
@@ -128,10 +270,30 @@ pub fn apply_graphics_settings(
             *msaa = target;
         }
     }
-    for mut light in &mut lights {
+    for (mut light, mut cascade) in &mut lights {
         let enabled = settings.graphics.shadows_enabled();
         if light.shadow_maps_enabled != enabled {
             light.shadow_maps_enabled = enabled;
+        }
+        let cascades = settings.graphics.shadow_cascades();
+        if cascade.bounds.len() != cascades {
+            *cascade = bevy::light::CascadeShadowConfigBuilder {
+                num_cascades: cascades,
+                ..default()
+            }
+            .build();
+        }
+    }
+    let max_point_lights = settings.graphics.point_lights();
+    for (index, mut visibility) in &mut room_lights {
+        let visible = index.0 < max_point_lights;
+        let target = if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != target {
+            *visibility = target;
         }
     }
 }
@@ -160,10 +322,15 @@ pub struct SettingsPlugin;
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Settings>()
+            .init_resource::<WorldRenderTarget>()
             .add_systems(Startup, load_settings_startup)
             .add_systems(
                 Update,
                 apply_graphics_settings.run_if(resource_changed::<Settings>),
+            )
+            .add_systems(
+                Update,
+                apply_render_target.run_if(resource_exists::<Assets<Image>>),
             );
     }
 }

@@ -56,10 +56,34 @@ Jika dokumen spesifikasi berubah, entri di bawah ditinjau ulang.
   mulai 08:00). SLA insiden 240 detik dan berhenti saat jeda/briefing. Gaji Junior
   Rp150.000/shift, XP insiden DNS 40, reputasi +1 saat berhasil dan −3 saat gagal SLA.
   XP berulang memakai pengali 0.7^n dengan lantai 20% sesuai kurva M0.
-- **Preset grafik M1** hanya mengatur `DirectionalLightShadowMap`, `PointLightShadowMap`,
-  dan MSAA (`Off` untuk Rendah/Sedang, `Sample4` untuk Tinggi) plus ambient/lighting; `RenderScale` dan
-  auto-downgrade berbasis FPS ditunda ke M7 karena belum ada pengukuran FPS di perangkat.
-  Opsi auto-downgrade tetap disimpan di pengaturan.
+- **Preset grafik M1** (diperbarui setelah laporan HP Oppo A58 berat): preset mengatur
+  `DirectionalLightShadowMap` (256/1024/2048), `PointLightShadowMap` (256/1024/1024), MSAA
+  (`Off` untuk Rendah/Sedang, `Sample4` untuk Tinggi), bayangan `DirectionalLight` + jumlah
+  cascade (Rendah: tanpa bayangan, 1 cascade; Sedang/Tinggi: 4 cascade), jumlah `PointLight`
+  ruangan aktif (Rendah 1, Sedang/Tinggi 3), dan resolusi render 3D:
+  - Preset Rendah: 0.75x ukuran fisik window. Kamera 3D (`PlayerRenderCamera`, order 0)
+    menarget texture `Image::new_target_texture` (`Rgba8UnormSrgb`) yang ukurannya = ukuran
+    fisik window x skala render; texture itu ditampilkan fullscreen oleh node UI `WorldPreview`
+    (`NodeImageMode::Stretch`, `GlobalZIndex(-1)`, `Pickable::IGNORE`) yang digambar oleh
+    kamera 2D `IsDefaultUiCamera` (order 1). Sistem `apply_render_target` (tiap frame, murah)
+    mengurus resize texture dan switch preset: pada Sedang/Tinggi (skala 1.0) kamera 3D
+    kembali menggambar langsung ke window dan node preview disembunyikan.
+    Ini diimplementasikan di M1 (bukan ditunda ke M7) karena preset Rendah di spesifikasi
+    Bagian 14 mewajibkan resolusi 0.75x dan HP kentang adalah syarat keras.
+  - `MainPassResolutionOverride` sengaja tidak dipakai: komponen itu hanya mengecilkan
+    viewport pass 3D, sedangkan texture utama tetap seukuran target kamera sehingga fill-rate
+    tidak turun.
+  - Default preset tetap Sedang (spec "Deteksi awal: pilih Sedang"). `Settings` yang sudah
+    tersimpan di `settings.json` lama tidak berubah otomatis.
+  - Auto-downgrade berbasis FPS masih ditunda ke M7 karena belum ada pengukuran FPS di
+    perangkat; opsi auto-downgrade tetap disimpan di pengaturan.
+- **Instance flags wgpu di build debug:** `RenderPlugin` dikonfigurasi dengan
+  `InstanceFlags::empty().with_env()` agar build debug tidak memakai
+  `InstanceFlags::debugging()` (`DEBUG | VALIDATION | VALIDATION_INDIRECT_CALL`) yang sangat
+  berat di GPU HP. Validasi tetap bisa dinyalakan lewat env `WGPU_VALIDATION=1`.
+- **Tes preset grafik:** `tests/graphics_preset.rs` menguji skala render per preset, ukuran
+  target (0.75x, minimal 1 piksel), jumlah lampu/cascade, dan penerapan `apply_graphics_settings`
+  ke resource/komponen Bevy.
 - **Input orang pertama:** desktop WASD/panah + mouse look terkunci saat gameplay, Esc
   jeda/tutup overlay, E interaksi; sentuh joystick kiri + geser kanan; tombol Interaksi
   di HUD untuk sentuh. Kursor dilepas saat menu/overlay.

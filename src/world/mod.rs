@@ -5,13 +5,19 @@ pub mod noc_room;
 pub mod office_room;
 pub mod props;
 
+use bevy::camera::RenderTarget;
 use bevy::prelude::*;
+use bevy::render::render_resource::TextureFormat;
 
 use crate::devices::catalog::DeviceCatalog;
 use crate::devices::led::{LedKind, LedMaterials};
 use crate::devices::spawn::spawn_led;
 use crate::player::controller::Player;
-use crate::settings::Settings;
+use crate::settings::{
+    PlayerRenderCamera, Settings, WorldPreview, WorldRenderTarget, WorldUiCamera,
+    scaled_render_size,
+};
+use bevy::ui::IsDefaultUiCamera;
 
 /// Penanda semua entity dunia gameplay (ruangan, perangkat, lampu, kamera).
 #[derive(Component)]
@@ -27,6 +33,8 @@ fn setup_world(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut render_target: ResMut<WorldRenderTarget>,
     asset_server: Res<AssetServer>,
     catalog: Res<DeviceCatalog>,
     settings: Res<Settings>,
@@ -149,9 +157,56 @@ fn setup_world(
         Vec3::new(0.80, 2.92, 0.80),
     );
 
-    // Kamera orang pertama pemain.
+    // Texture target kamera 3D: ukuran fisik window x skala render preset.
+    // Preset Rendah 0.75x (Bagian 14) benar-benar memperkecil resolusi 3D;
+    // preset Sedang/Tinggi 1.0x.
+    let (target_w, target_h) = scaled_render_size(1280, 720, settings.graphics.render_scale());
+    let target_image =
+        Image::new_target_texture(target_w, target_h, TextureFormat::Rgba8UnormSrgb, None);
+    let target_handle = images.add(target_image);
+    render_target.image = Some(target_handle.clone());
+
+    // Node UI fullscreen di bawah semua UI yang menampilkan texture 3D ke window.
+    commands.spawn((
+        ImageNode {
+            image: target_handle.clone(),
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
+        GlobalZIndex(-1),
+        Pickable::IGNORE,
+        WorldPreview,
+    ));
+
+    // Kamera 2D pemilik semua UI; menggambar ke window di atas kamera 3D.
+    commands.spawn((
+        Camera2d,
+        Camera {
+            order: 1,
+            ..default()
+        },
+        Msaa::Off,
+        IsDefaultUiCamera,
+        WorldUiCamera,
+    ));
+
+    // Kamera orang pertama pemain; selalu menggambar ke texture target.
     commands.spawn((
         Camera3d::default(),
+        Camera {
+            order: 0,
+            ..default()
+        },
+        RenderTarget::Image(target_handle.into()),
+        PlayerRenderCamera,
         Transform::from_translation(noc_room::PLAYER_START).looking_to(Vec3::NEG_Z, Vec3::Y),
         Player {
             yaw: 0.0,

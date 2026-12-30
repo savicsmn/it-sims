@@ -23,6 +23,8 @@ pub mod world;
 
 use bevy::log::{Level, LogPlugin};
 use bevy::prelude::*;
+use bevy::render::RenderPlugin;
+use bevy::render::settings::{InstanceFlags, RenderCreation, WgpuSettings};
 use bevy::window::WindowResolution;
 
 use devices::DevicesPlugin;
@@ -56,6 +58,15 @@ pub fn build_app() -> App {
         w
     };
 
+    // Build debug Android sebelumnya memakai `InstanceFlags::debugging()`
+    // (DEBUG + VALIDATION + VALIDATION_INDIRECT_CALL) dari wgpu, yang sangat
+    // berat di GPU HP. Validasi tetap bisa dinyalakan lewat env WGPU_VALIDATION=1.
+    let mut wgpu_settings = WgpuSettings {
+        instance_flags: InstanceFlags::empty(),
+        ..default()
+    };
+    wgpu_settings.instance_flags = wgpu_settings.instance_flags.with_env();
+
     let plugins = DefaultPlugins
         .set(LogPlugin {
             level: Level::INFO,
@@ -65,6 +76,10 @@ pub fn build_app() -> App {
         })
         .set(WindowPlugin {
             primary_window: Some(window),
+            ..default()
+        })
+        .set(RenderPlugin {
+            render_creation: RenderCreation::Automatic(Box::new(wgpu_settings)),
             ..default()
         });
 
