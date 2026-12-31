@@ -34,6 +34,8 @@ if [ ! -x "$ROOT/android/gradlew" ]; then
   exit 1
 fi
 
+python3 scripts/decode_aset.py
+
 MODE="${1:-debug}"
 if [ "$MODE" = "release" ]; then
   PROFILE_ARGS=(--release)

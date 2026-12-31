@@ -1,6 +1,6 @@
 # DECISIONS — IT SIMS
 
-Catatan keputusan AI di luar hal yang sudah ditulis eksplisit di `SPESIFIKASI-AI.md`.
+Catatan keputusan AI di luar hal yang sudah ditulis eksplisit di `docs/SPESIFIKASI-AI.md`.
 Jika dokumen spesifikasi berubah, entri di bawah ditinjau ulang.
 
 ## Milestone 0 — Persiapan repo & Codespace
@@ -96,7 +96,7 @@ Jika dokumen spesifikasi berubah, entri di bawah ditinjau ulang.
 
 ## Keputusan pemilik yang belum final (jangan dikarang AI)
 
-Dari `SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemilik memutuskan:
+Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemilik memutuskan:
 
 - Nama perusahaan fiktif final: default nama generik (ISP lokal, ISP kota menengah, carrier besar).
 - Angka gaji persis: default mengikuti Bagian 9 (contoh Junior Rp150rb/shift game).
@@ -107,9 +107,9 @@ Dari `SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemil
 
 ## Konflik dokumen yang perlu diputuskan pemilik
 
-- `prd.md` identik dengan `SPESIFIKASI-AI.md` kecuali Bagian 12/18/19: `prd.md` memakai
-  **10 modul + 30 task** dari `NOC-KURIKULUM.md` dan `NOC-TASK-KURIKULUM.md`, sedangkan
-  `SPESIFIKASI-AI.md` masih menyebut 11 modul. Untuk Milestone 4 nanti, default yang
+- `docs/prd.md` identik dengan `docs/SPESIFIKASI-AI.md` kecuali Bagian 12/18/19: `docs/prd.md` memakai
+  **10 modul + 30 task** dari `docs/NOC-KURIKULUM.md` dan `docs/NOC-TASK-KURIKULUM.md`, sedangkan
+  `docs/SPESIFIKASI-AI.md` masih menyebut 11 modul. Untuk Milestone 4 nanti, default yang
   dipakai adalah 10 modul + 30 task karena selaras dengan file kurikulum yang ada.
 
 ## Milestone 3 — Shift penuh, task harian, XP/reputasi/gaji

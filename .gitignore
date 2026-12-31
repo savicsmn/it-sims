@@ -15,3 +15,16 @@ android/local.properties
 android/app/build/
 android/app/src/main/jniLibs/
 android/build/
+
+# Hasil generate lokal
+/graphify-out/
+/examples/
+/screenshots/
+*.muse-github-snapshot-sync.json
+
+# Aset biner dipulihkan dari .b64 oleh scripts/decode_aset.py
+assets/icons/*.png
+assets/models/tangan-psx.glb
+assets/models/pc-kantor-vinish.glb
+assets/models/printer-laser-vinish.glb
+assets/fonts/NotoSans-Regular.ttf
