@@ -1,7 +1,7 @@
 //! Kurikulum edukasi NOC: 10 modul, 30 task, kuis 3 soal per modul.
 //!
 //! Data task (XP, aset, zona, kode validasi) mengikuti
-//! `NOC-TASK-KURIKULUM.md` persis; judul/teori/kuis ditampilkan lewat i18n.
+//! `docs/NOC-TASK-KURIKULUM.md` persis; judul/teori/kuis ditampilkan lewat i18n.
 //! Teori modul berikutnya boleh dibaca lebih awal, tetapi task karier
 //! terkunci jabatan: Junior modul 1-2, Engineer 3-7, Senior 8-10,
 //! Kepala semua. Config bebas dinilai logika simulasi, bukan template.
@@ -110,7 +110,7 @@ pub const MODULES: [ModuleDef; 10] = [
     },
 ];
 
-/// Tiga puluh task kurikulum, XP persis `NOC-TASK-KURIKULUM.md`.
+/// Tiga puluh task kurikulum, XP persis `docs/NOC-TASK-KURIKULUM.md`.
 pub const TASKS: [CurriculumTask; 30] = [
     CurriculumTask {
         id: "m01t1",

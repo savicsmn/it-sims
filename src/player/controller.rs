@@ -51,16 +51,18 @@ pub fn update_cursor_grab(
 }
 
 /// Lihat dengan mouse dan sentuh.
+#[allow(clippy::too_many_arguments)]
 pub fn look_system(
     mut motion: MessageReader<MouseMotion>,
     settings: Res<Settings>,
     state: Res<State<GameState>>,
     phase: Res<State<ShiftPhase>>,
     overlay: Res<ActiveOverlay>,
+    edu: Res<crate::ui::education_screens::EduScreen>,
     touch: Res<TouchControls>,
     mut player: Query<(&mut Player, &mut Transform)>,
 ) {
-    let enabled = gameplay_input_enabled(state.get(), phase.get(), &overlay);
+    let enabled = gameplay_input_enabled(state.get(), phase.get(), &overlay) && !edu.is_open();
     let mut mouse_delta = Vec2::ZERO;
     for event in motion.read() {
         mouse_delta += event.delta;
@@ -112,11 +114,12 @@ pub fn movement_system(
     overlay: Res<ActiveOverlay>,
     touch: Res<TouchControls>,
     interaction: Res<crate::player::interact::InteractionState>,
+    edu: Res<crate::ui::education_screens::EduScreen>,
     active: Res<crate::save::ActiveGame>,
     mut pending: ResMut<PendingAction>,
     mut player: Query<(&Player, &mut Transform)>,
 ) {
-    let enabled = gameplay_input_enabled(state.get(), phase.get(), &overlay);
+    let enabled = gameplay_input_enabled(state.get(), phase.get(), &overlay) && !edu.is_open();
     if !enabled {
         return;
     }
@@ -125,7 +128,7 @@ pub fn movement_system(
     };
 
     // Interaksi lewat tombol E di desktop.
-    if keys_pressed.just_pressed(KeyCode::KeyE) && interaction.router_in_range {
+    if keys_pressed.just_pressed(KeyCode::KeyE) && interaction.in_range() {
         pending.push(UiAction::Interact);
     }
     let mut forward_input = touch.move_vec.y;
@@ -163,7 +166,19 @@ pub fn movement_system(
     let colliders = if active.data.path == crate::save::model::CareerPath::OfficeIt {
         crate::world::office_room::office_colliders()
     } else {
-        room_colliders()
+        // Collider rack mengikuti penempatan bebas di save.
+        let mut colliders = room_colliders();
+        colliders.retain(|c| !(c.center.x > 1.0 && c.center.y < 0.4 && c.half.x > 0.4));
+        for place in crate::career::racks::placements(&active.data) {
+            let rotated = place.yaw_deg.abs() % 180.0 > 45.0;
+            colliders.push(Aabb2::new(
+                place.x,
+                place.z,
+                if rotated { 0.42 } else { 0.44 },
+                if rotated { 0.44 } else { 0.50 },
+            ));
+        }
+        colliders
     };
     let limit_x = ROOM_HALF_W - PLAYER_RADIUS - 0.05;
     let limit_z = ROOM_HALF_D - PLAYER_RADIUS - 0.05;

@@ -29,6 +29,7 @@ pub enum UiAction {
     SettingsSensDown,
     SettingsVolUp,
     SettingsVolDown,
+    SettingsMuteToggle,
     SettingsAutoToggle,
     SettingsBack,
     // Tutorial
@@ -101,6 +102,53 @@ pub enum UiAction {
     CompanyReject,
     CompanyBudget,
     BudgetBuy(usize),
+    // Aplikasi manajemen perangkat per merek
+    DeviceClose,
+    DeviceApp(usize),
+    DeviceMenu(usize),
+    DeviceField(usize),
+    DeviceKey(char),
+    DeviceBackspace,
+    DeviceClear,
+    DeviceApply,
+    DeviceTerminalRun,
+    DeviceScroll(i32),
+    DeviceSafeMode,
+    /// Buka/tutup flyout submenu sidebar (0=IP, 1=System).
+    DeviceFlyout(usize),
+    /// Geser jendela anak MakroBox (dx, dy piksel).
+    DeviceWindowMove(i32, i32),
+    /// Jendela anak MakroBox ke depan/belakang tumpukan.
+    DeviceWindowFront,
+    // Browser Krom di monitor (halaman lokal offline)
+    BrowserOpen,
+    BrowserTab(usize),
+    BrowserTabClose(usize),
+    BrowserClose,
+    BrowserBack,
+    BrowserForward,
+    BrowserReload,
+    BrowserHome,
+    BrowserMenu,
+    BrowserStar,
+    BrowserOmnibox,
+    BrowserKey(char),
+    BrowserBackspace,
+    BrowserGo,
+    BrowserBookmark(usize),
+    /// Chip taskbar monitor: pindah/minimize aplikasi berjalan.
+    TaskbarApp(usize),
+    /// Tutup aplikasi dari chip taskbar monitor.
+    TaskbarClose(usize),
+    // Store + atur ruangan dari monitor
+    MonitorStartToggle,
+    StoreOpen,
+    BuyRack(usize),
+    ArrangeOpen,
+    ArrangeSelect(usize),
+    ArrangeCancel,
+    ArrangeCell(usize),
+    ArrangeRotate,
 }
 
 /// Antrean aksi UI; tiap sistem handler mengambil aksi yang dia tangani saja.
@@ -127,6 +175,11 @@ impl PendingAction {
         }
         self.queue = kept;
         taken
+    }
+
+    /// Lihat antrean tanpa mengambil (mis. pemicu animasi tangan).
+    pub fn peek_any(&self, predicate: impl FnMut(&UiAction) -> bool) -> bool {
+        self.queue.iter().any(predicate)
     }
 
     pub fn is_empty(&self) -> bool {

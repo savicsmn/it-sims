@@ -1,3 +1,4 @@
 # assets/fonts
 
-Font UI (satu keluarga, lisensi jelas). Ditentukan saat UI Milestone 1.
+NotoSans-Regular.ttf — Noto Sans, lisensi SIL Open Font License 1.1,
+dipakai UI aplikasi perangkat agar tipografi sans seperti aplikasi asli.

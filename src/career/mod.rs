@@ -5,6 +5,7 @@ use bevy::prelude::*;
 pub mod company;
 pub mod office;
 pub mod promotion;
+pub mod racks;
 pub mod reputation;
 pub mod salary;
 pub mod xp;

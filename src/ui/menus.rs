@@ -77,6 +77,7 @@ pub enum ValueLabel {
     Graphics,
     Sensitivity,
     Volume,
+    Mute,
     Auto,
 }
 
@@ -96,6 +97,11 @@ pub fn value_label_text(locale: &Locale, settings: &Settings, kind: ValueLabel) 
         }
         ValueLabel::Sensitivity => format!("{:.2}", settings.sensitivity),
         ValueLabel::Volume => format!("{:.0}%", settings.volume * 100.0),
+        ValueLabel::Mute => locale.t(if settings.muted {
+            "settings.on"
+        } else {
+            "settings.off"
+        }),
         ValueLabel::Auto => locale.t(if settings.auto_downgrade {
             "settings.on"
         } else {
@@ -686,6 +692,13 @@ pub fn spawn_settings(mut commands: Commands) {
                     (UiAction::SettingsVolUp, Some("+")),
                 ],
             );
+            // Mute efek.
+            spawn_settings_row(
+                root,
+                "settings.mute",
+                ValueLabel::Mute,
+                &[(UiAction::SettingsMuteToggle, None)],
+            );
             // Auto downgrade.
             spawn_settings_row(
                 root,
@@ -1129,6 +1142,12 @@ pub fn handle_menu_actions(
             UiAction::SettingsVolUp => {
                 if current == GameState::Settings {
                     settings.bump_volume(0.1);
+                    persist_settings(&settings, &dir);
+                }
+            }
+            UiAction::SettingsMuteToggle => {
+                if current == GameState::Settings {
+                    settings.muted = !settings.muted;
                     persist_settings(&settings, &dir);
                 }
             }

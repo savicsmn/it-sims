@@ -1,9 +1,12 @@
 //! Dunia 3D: ruang NOC, ruang kantor, pencahayaan, prop.
 
+pub mod cable;
+pub mod company_visual;
 pub mod lighting;
 pub mod noc_room;
 pub mod office_room;
 pub mod props;
+pub mod racks;
 
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
@@ -44,7 +47,7 @@ impl RoomKind {
 /// hanya berjalan saat data karakter berubah).
 fn sync_room_visibility(
     active: Res<crate::save::ActiveGame>,
-    mut rooms: Query<(&RoomKind, &mut Visibility)>,
+    mut rooms: Query<(&RoomKind, &mut Visibility), Without<company_visual::CompanyVisualTag>>,
 ) {
     if !active.is_changed() {
         return;
@@ -54,6 +57,74 @@ fn sync_room_visibility(
         let want = match (kind, office) {
             (RoomKind::Office, true) | (RoomKind::Noc, false) => Visibility::Inherited,
             _ => Visibility::Hidden,
+        };
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
+}
+
+/// Zona pemain untuk occlusion antar ruangan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerZone {
+    NocRoom,
+    Doorway,
+    ServerRoom,
+}
+
+/// Zona dari posisi x pemain; partisi di x=1,0, zona pintu lebar
+/// 0,2..1,8 agar dua ruangan tampil sebelum melewati pintu (anti pop-in).
+pub fn player_zone(player_x: f32) -> PlayerZone {
+    if player_x < 0.2 {
+        PlayerZone::NocRoom
+    } else if player_x > 1.8 {
+        PlayerZone::ServerRoom
+    } else {
+        PlayerZone::Doorway
+    }
+}
+
+/// Apakah entity di `entity_x` dirender untuk zona pemain ini.
+/// Di ruang NOC isi ruang server (x > 1,6) disembunyikan, sebaliknya
+/// di ruang server isi ruang NOC (x < 0,4) disembunyikan; dekat pintu
+/// semuanya tampil. Partisi/dinding tengah selalu tampil.
+pub fn occlusion_visible(zone: PlayerZone, entity_x: f32) -> bool {
+    match zone {
+        PlayerZone::Doorway => true,
+        PlayerZone::NocRoom => entity_x <= 1.6,
+        PlayerZone::ServerRoom => entity_x >= 0.4,
+    }
+}
+
+/// Sistem occlusion: hanya berjalan saat pemain pindah zona.
+fn sync_room_occlusion(
+    active: Res<crate::save::ActiveGame>,
+    players: Query<&Transform, With<Player>>,
+    mut last_zone: Local<Option<PlayerZone>>,
+    mut entities: Query<
+        (&RoomKind, &Transform, &mut Visibility),
+        Without<company_visual::CompanyVisualTag>,
+    >,
+) {
+    if active.data.path == crate::save::model::CareerPath::OfficeIt {
+        return;
+    }
+    let Ok(player) = players.single() else {
+        return;
+    };
+    let zone = player_zone(player.translation.x);
+    if *last_zone == Some(zone) && !active.is_changed() {
+        return;
+    }
+    *last_zone = Some(zone);
+    for (kind, transform, mut visibility) in &mut entities {
+        if *kind != RoomKind::Noc {
+            continue;
+        }
+        let want = if occlusion_visible(zone, transform.translation.x) {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
         };
         if *visibility != want {
             *visibility = want;
@@ -109,17 +180,8 @@ fn setup_world(
     );
 
     // Daftar model katalog yang tampil di ruangan (±22 dari 58).
-    let placements: [(&str, f32, f32, f32); 23] = [
-        ("rack-42u", 2.30, 0.0, -2.85),
-        ("rack-42u", 3.55, 0.0, -2.85),
+    let placements: [(&str, f32, f32, f32); 13] = [
         ("router-carrier", 2.92, 0.73, -2.10),
-        ("switch-kantor", 2.30, 1.98, -2.62),
-        ("olt-carrier", 3.55, 1.98, -2.62),
-        ("server-rackmount", 2.30, 1.98, -3.02),
-        ("server-rackmount", 3.55, 1.98, -3.02),
-        ("patch-panel", 2.30, 1.62, -2.27),
-        ("pdu-rack", 1.70, 1.30, -3.38),
-        ("ups-rackmount", 3.55, 0.55, -2.27),
         ("meja-noc", -1.50, 0.0, -0.55),
         ("kursi-noc", -1.50, 0.0, 0.30),
         ("layar-dashboard", -1.50, 1.55, -3.25),
@@ -132,7 +194,6 @@ fn setup_world(
         ("obeng-set", -4.58, 0.88, 1.38),
         ("splicer-fiber", -4.48, 0.88, 1.55),
         ("ap-kantor", 0.80, 2.95, 0.80),
-        ("ups-tower", 1.55, 0.0, -3.05),
     ];
     for (id, x, y, z) in placements {
         let spec = catalog.require(id);
@@ -143,6 +204,25 @@ fn setup_world(
             RoomKind::Noc,
         ));
     }
+    // Bayangan kontak murah: bidang gelap tipis di bawah rack/meja/
+    // genset agar perangkat tidak terlihat melayang. Tanpa SSAO berat.
+    for (size, pos) in [
+        (Vec3::new(1.25, 0.012, 1.35), Vec3::new(2.30, 0.012, -2.85)),
+        (Vec3::new(1.25, 0.012, 1.35), Vec3::new(3.55, 0.012, -2.85)),
+        (Vec3::new(2.0, 0.012, 1.0), Vec3::new(-1.50, 0.012, -0.55)),
+        (Vec3::new(1.4, 0.012, 0.95), Vec3::new(4.25, 0.012, 2.55)),
+        (Vec3::new(0.55, 0.012, 0.75), Vec3::new(1.55, 0.012, -3.05)),
+    ] {
+        props::spawn_colored_box(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            size,
+            pos,
+            Color::srgba(0.02, 0.03, 0.04, 0.55),
+        );
+    }
+
     // Genset di sudut kanan depan.
     let genset = catalog.require("genset");
     commands.spawn((
@@ -151,6 +231,75 @@ fn setup_world(
         GameplayEntity,
         RoomKind::Noc,
     ));
+
+    // Kabel spline ruang server: patch panel ke switch/OLT/router,
+    // fiber kuning ke OLT, kabel daya UPS ke rack. Mesh beku, ringan.
+    let patch_blue = Color::srgb(0.10, 0.30, 0.75);
+    let patch_grey = Color::srgb(0.55, 0.57, 0.60);
+    let fiber_yellow = Color::srgb(0.85, 0.70, 0.10);
+    for (a, b, sag, radius, color, kind) in [
+        (
+            Vec3::new(2.10, 1.62, -2.24),
+            Vec3::new(2.10, 1.98, -2.40),
+            0.10,
+            0.008,
+            patch_blue,
+            cable::ConnectorKind::Rj45,
+        ),
+        (
+            Vec3::new(2.50, 1.62, -2.24),
+            Vec3::new(3.35, 1.98, -2.40),
+            0.16,
+            0.008,
+            patch_grey,
+            cable::ConnectorKind::Rj45,
+        ),
+        (
+            Vec3::new(3.35, 1.98, -2.40),
+            Vec3::new(3.05, 0.82, -1.92),
+            0.22,
+            0.006,
+            fiber_yellow,
+            cable::ConnectorKind::Sc,
+        ),
+        (
+            Vec3::new(2.30, 1.98, -2.40),
+            Vec3::new(2.80, 0.82, -1.92),
+            0.20,
+            0.008,
+            patch_blue,
+            cable::ConnectorKind::Rj45,
+        ),
+        (
+            Vec3::new(3.55, 0.80, -2.24),
+            Vec3::new(3.55, 1.30, -2.60),
+            0.08,
+            0.011,
+            Color::srgb(0.08, 0.08, 0.09),
+            cable::ConnectorKind::Rj45,
+        ),
+        (
+            Vec3::new(1.70, 1.30, -3.30),
+            Vec3::new(2.10, 1.62, -2.60),
+            0.14,
+            0.006,
+            fiber_yellow,
+            cable::ConnectorKind::Lc,
+        ),
+    ] {
+        cable::spawn_cable(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            a,
+            b,
+            sag,
+            radius,
+            color,
+            kind,
+            RoomKind::Noc,
+        );
+    }
 
     // LED indikator di depan perangkat utama.
     let led_mesh = meshes.add(Cuboid::new(0.04, 0.04, 0.025));
@@ -202,6 +351,24 @@ fn setup_world(
         Vec3::new(0.80, 2.92, 0.80),
     );
     commands.entity(led_entity).insert(RoomKind::Noc);
+
+    // Deretan 6 rack beda tipe ruang server.
+    racks::spawn_server_racks(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &catalog,
+    );
+
+    // Variasi visual per perusahaan (aksen, papan, rack, merek dominan).
+    company_visual::spawn_company_visuals(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &catalog,
+    );
 
     // Ruang kantor (M6) dibangun sekali, tersembunyi sampai jalur kantor.
     office_room::spawn_office_room(
@@ -255,26 +422,30 @@ fn setup_world(
     ));
 
     // Kamera orang pertama pemain; selalu menggambar ke texture target.
-    commands.spawn((
-        Camera3d::default(),
-        Camera {
-            order: 0,
-            ..default()
-        },
-        RenderTarget::Image(target_handle.into()),
-        // FXAA preset Sedang (M7); diaktifkan/dimatikan SettingsPlugin.
-        bevy::anti_alias::fxaa::Fxaa {
-            enabled: settings.graphics.fxaa_enabled(),
-            ..default()
-        },
-        PlayerRenderCamera,
-        Transform::from_translation(noc_room::PLAYER_START).looking_to(Vec3::NEG_Z, Vec3::Y),
-        Player {
-            yaw: 0.0,
-            pitch: 0.0,
-        },
-        PlayerCamera,
-    ));
+    let camera = commands
+        .spawn((
+            Camera3d::default(),
+            Camera {
+                order: 0,
+                ..default()
+            },
+            RenderTarget::Image(target_handle.into()),
+            // FXAA preset Sedang (M7); diaktifkan/dimatikan SettingsPlugin.
+            bevy::anti_alias::fxaa::Fxaa {
+                enabled: settings.graphics.fxaa_enabled(),
+                ..default()
+            },
+            PlayerRenderCamera,
+            Transform::from_translation(noc_room::PLAYER_START).looking_to(Vec3::NEG_Z, Vec3::Y),
+            Player {
+                yaw: 0.0,
+                pitch: 0.0,
+            },
+            PlayerCamera,
+        ))
+        .id();
+    // Tangan orang pertama PSX menempel di kamera.
+    crate::player::hands::spawn_hands(&mut commands, &asset_server, camera);
 }
 
 /// Plugin dunia: membangun ruang NOC sekali saat startup.
@@ -286,6 +457,14 @@ impl Plugin for WorldPlugin {
             Startup,
             setup_world.after(crate::devices::led::prepare_led_materials),
         )
-        .add_systems(Update, sync_room_visibility);
+        .add_systems(
+            Update,
+            (
+                sync_room_visibility,
+                company_visual::sync_company_visuals,
+                sync_room_occlusion,
+                racks::sync_rack_layout,
+            ),
+        );
     }
 }

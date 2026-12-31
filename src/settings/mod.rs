@@ -43,9 +43,12 @@ impl GraphicsPreset {
         }
     }
 
-    /// FXAA hanya preset Sedang (Rendah tanpa AA, Tinggi MSAA 4x).
+    /// FXAA hanya Rendah (MSAA mati, render 0,75x). Sedang/Tinggi
+    /// memakai MSAA 4x: sample count 2 tidak didukung format
+    /// Rgba8UnormSrgb/Depth32Float di WebGPU dan banyak GPU Android
+    /// (terbukti error validasi render), jadi tidak dipakai.
     pub const fn fxaa_enabled(self) -> bool {
-        matches!(self, Self::Medium)
+        matches!(self, Self::Low)
     }
 
     pub const fn label_key(self) -> &'static str {
@@ -68,12 +71,21 @@ impl GraphicsPreset {
         !matches!(self, Self::Low)
     }
 
-    /// MSAA hanya untuk preset Tinggi (Sedang FXAA; Rendah tanpa AA).
-    /// Menghindari MSAA 2x yang tidak didukung banyak GPU/perangkat.
+    /// MSAA per preset: Rendah mati (+FXAA, render 0,75x),
+    /// Sedang/Tinggi 4x. Auto-turun menjaga HP kentang tetap ringan.
     pub const fn msaa(self) -> Msaa {
         match self {
-            Self::Low | Self::Medium => Msaa::Off,
-            Self::High => Msaa::Sample4,
+            Self::Low => Msaa::Off,
+            Self::Medium | Self::High => Msaa::Sample4,
+        }
+    }
+
+    /// Anisotropic filtering tekstur per preset.
+    pub const fn anisotropy(self) -> u16 {
+        match self {
+            Self::Low => 4,
+            Self::Medium => 8,
+            Self::High => 16,
         }
     }
 
@@ -110,6 +122,7 @@ pub struct Settings {
     pub graphics: GraphicsPreset,
     pub sensitivity: f32,
     pub volume: f32,
+    pub muted: bool,
     pub auto_downgrade: bool,
 }
 
@@ -120,6 +133,7 @@ impl Default for Settings {
             graphics: GraphicsPreset::Medium,
             sensitivity: 1.0,
             volume: 0.8,
+            muted: false,
             auto_downgrade: true,
         }
     }
@@ -149,6 +163,14 @@ impl Settings {
 
     pub fn bump_volume(&mut self, delta: f32) {
         self.volume = (self.volume + delta).clamp(0.0, 1.0);
+        if delta > 0.0 {
+            self.muted = false;
+        }
+    }
+
+    /// Volume efektif: mute mengalahkan slider volume.
+    pub fn effective_volume(&self) -> f32 {
+        if self.muted { 0.0 } else { self.volume }
     }
 }
 
@@ -290,7 +312,7 @@ pub fn apply_graphics_settings(
     if point_shadow_maps.size != size.min(1024) {
         point_shadow_maps.size = size.min(1024);
     }
-    global_volume.volume = Volume::Linear(settings.volume);
+    global_volume.volume = Volume::Linear(settings.effective_volume());
 
     for (mut msaa, fxaa) in &mut cameras {
         let target = settings.graphics.msaa();

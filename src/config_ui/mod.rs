@@ -39,7 +39,11 @@ pub fn sync_overlay_ui(
         commands.entity(entity).despawn();
     }
     match *overlay {
-        ActiveOverlay::None => {}
+        ActiveOverlay::None
+        | ActiveOverlay::DeviceManager
+        | ActiveOverlay::Monitor
+        | ActiveOverlay::Store
+        | ActiveOverlay::Arrange => {}
         ActiveOverlay::Map => {
             spawn_dashboard_ui(
                 &mut commands,

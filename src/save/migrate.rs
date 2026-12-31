@@ -94,6 +94,9 @@ fn migrate_v1(value: Value) -> Result<SaveData, MigrateError> {
         budget_balance: 0,
         company_upgrades: Vec::new(),
         budget_spent: 0,
+        owned_racks: Vec::new(),
+        rack_slots: Vec::new(),
+        rack_placements: Vec::new(),
     })
 }
 
@@ -112,7 +115,7 @@ pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
         1 => migrate_v1(value),
         // v2/v3/v4 -> v5: field M3/M4/M5 memakai #[serde(default)],
         // cukup naikkan versi (salary_permille default 1000).
-        2..=4 => {
+        2..=5 => {
             let mut data: SaveData = serde_json::from_value(value)
                 .map_err(|err| MigrateError::InvalidFormat(err.to_string()))?;
             data.save_version = SAVE_VERSION;
@@ -123,6 +126,7 @@ pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
         other => Err(MigrateError::UnsupportedVersion(other)),
     }?;
     normalize_path(&mut data);
+    crate::career::racks::ensure_starting_racks(&mut data);
     Ok(data)
 }
 

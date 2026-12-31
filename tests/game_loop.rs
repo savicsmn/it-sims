@@ -18,7 +18,7 @@ use it_sims::i18n::{I18nPlugin, Lang};
 use it_sims::incidents::{ActiveIncident, IncidentStatus, IncidentsPlugin};
 use it_sims::network::NetworkPlugin;
 use it_sims::network::model::RouterConfig;
-use it_sims::player::interact::InteractionState;
+use it_sims::player::interact::{DeviceTarget, InteractionState};
 use it_sims::save::model::{CareerPath, SaveData};
 use it_sims::save::storage::{DataDir, SlotLoad, read_slot};
 use it_sims::save::{ActiveGame, SavePlugin};
@@ -146,9 +146,7 @@ fn full_shift_flow_resolves_dns_incident_and_recap() {
     );
 
     // Dekati router -> tombol Interaksi membuka overlay form dengan config rusak.
-    app.world_mut()
-        .resource_mut::<InteractionState>()
-        .router_in_range = true;
+    app.world_mut().resource_mut::<InteractionState>().target = Some(DeviceTarget::Router);
     push(&mut app, UiAction::Interact);
     assert_eq!(
         *app.world().resource::<ActiveOverlay>(),
@@ -264,9 +262,7 @@ fn wrong_dns_form_is_rejected_and_incident_stays_active() {
     let dir = temp_dir("wrong");
     let mut app = test_app(&dir, 2);
     push(&mut app, UiAction::ShiftStart);
-    app.world_mut()
-        .resource_mut::<InteractionState>()
-        .router_in_range = true;
+    app.world_mut().resource_mut::<InteractionState>().target = Some(DeviceTarget::Router);
     push(&mut app, UiAction::Interact);
 
     // DNS yang tidak melayani resolusi (alamat privat di luar LAN) ditolak.

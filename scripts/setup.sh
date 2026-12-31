@@ -129,6 +129,8 @@ install_android() {
   log "Android NDK: $ANDROID_NDK_HOME"
 }
 
+python3 scripts/decode_aset.py || true
+
 install_system_packages
 install_rust
 
