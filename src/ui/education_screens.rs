@@ -1218,57 +1218,71 @@ fn refresh_drag_board(
 }
 
 /// Signature semua yang tampil; render ulang hanya bila berubah.
-fn signature(locale: &Locale, active: &ActiveGame, screen: &EduScreen) -> String {
-    let sandbox = screen.sandbox.as_ref().map(|s| {
-        format!(
-            "{}:{}:{:?}",
-            s.edits,
-            s.checks,
-            s.last_report.as_ref().map(|r| format!(
-                "{:?}{}{}{}",
-                r.issue_codes, r.ping_ok, r.dns_ok, r.customer_online
-            ))
-        )
-    });
-    let exam = screen.exam.as_ref().map(|s| {
-        format!(
-            "{}:{}:{}:{}",
-            s.index,
-            s.correct_count,
-            s.mistakes,
-            s.challenges
-                .iter()
-                .map(|c| c.definition_id.as_str())
-                .collect::<Vec<_>>()
-                .join(",")
-        )
-    });
-    format!(
-        "{}|{:?}|{}|{}:{}:{:?}:{:?}:{:?}|{:?}:{:?}|{:?}|{:?}:{:?}|{:?}:{:?}:{:?}:{:?}",
-        locale.lang.code(),
-        screen.stack,
-        screen.message,
-        active.data.rank,
-        active.data.xp,
-        active.data.completed_curriculum_tasks,
-        active.data.completed_quizzes,
-        active.data.minigames_done,
-        screen.quiz_answers,
-        screen.quiz_result,
-        sandbox,
-        exam,
-        screen
-            .exam_outcome
-            .as_ref()
-            .map(|o| (o.score, o.passed, o.new_rank.clone())),
-        screen.fiber.as_ref().map(|g| (g.step, g.mistakes, g.done)),
-        screen.sfp.as_ref().map(|g| (g.step, g.mistakes, g.done)),
-        screen
-            .cable
-            .as_ref()
-            .map(|g| (g.placed.clone(), g.mistakes, g.done)),
-        screen.psu.as_ref().map(|g| (g.step, g.mistakes, g.done)),
-    )
+/// Hash signature tanpa alokasi String tiap frame.
+fn signature(locale: &Locale, active: &ActiveGame, screen: &EduScreen) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = super::theme::FnvHasher::default();
+    locale.lang.code().hash(&mut h);
+    for page in &screen.stack {
+        std::mem::discriminant(page).hash(&mut h);
+        match page {
+            EduPage::Module(m) | EduPage::Minigame(m) => m.hash(&mut h),
+            EduPage::Glossary(g) => g.hash(&mut h),
+            _ => {}
+        }
+    }
+    screen.message.hash(&mut h);
+    active.data.rank.hash(&mut h);
+    active.data.xp.hash(&mut h);
+    active.data.completed_curriculum_tasks.hash(&mut h);
+    active.data.completed_quizzes.hash(&mut h);
+    active.data.minigames_done.hash(&mut h);
+    screen.quiz_answers.hash(&mut h);
+    screen.quiz_result.hash(&mut h);
+    if let Some(sandbox) = &screen.sandbox {
+        sandbox.edits.hash(&mut h);
+        sandbox.checks.hash(&mut h);
+        if let Some(report) = &sandbox.last_report {
+            report.issue_codes.hash(&mut h);
+            report.ping_ok.hash(&mut h);
+            report.dns_ok.hash(&mut h);
+            report.customer_online.hash(&mut h);
+        }
+    }
+    if let Some(exam) = &screen.exam {
+        exam.index.hash(&mut h);
+        exam.correct_count.hash(&mut h);
+        exam.mistakes.hash(&mut h);
+        for challenge in &exam.challenges {
+            challenge.definition_id.hash(&mut h);
+        }
+    }
+    if let Some(outcome) = &screen.exam_outcome {
+        outcome.score.hash(&mut h);
+        outcome.passed.hash(&mut h);
+        outcome.new_rank.hash(&mut h);
+    }
+    if let Some(g) = &screen.fiber {
+        g.step.hash(&mut h);
+        g.mistakes.hash(&mut h);
+        g.done.hash(&mut h);
+    }
+    if let Some(g) = &screen.sfp {
+        g.step.hash(&mut h);
+        g.mistakes.hash(&mut h);
+        g.done.hash(&mut h);
+    }
+    if let Some(g) = &screen.psu {
+        g.step.hash(&mut h);
+        g.mistakes.hash(&mut h);
+        g.done.hash(&mut h);
+    }
+    if let Some(cable) = &screen.cable {
+        cable.placed.hash(&mut h);
+        cable.mistakes.hash(&mut h);
+        cable.done.hash(&mut h);
+    }
+    h.finish()
 }
 
 /// Sistem render overlay edukasi (event-driven via signature cache).
@@ -1279,26 +1293,26 @@ pub fn render_edu_screen(
     active: Res<ActiveGame>,
     mut screen: ResMut<EduScreen>,
     roots: Query<Entity, With<EduUi>>,
-    mut cache: Local<Option<String>>,
+    mut cache: Local<Option<u64>>,
 ) {
     if *state.get() != GameState::Shift {
         if !screen.stack.is_empty() {
             screen.stack.clear();
         }
-        if *cache != Some(String::new()) {
+        if *cache != Some(0) {
             for entity in &roots {
                 commands.entity(entity).despawn();
             }
-            *cache = Some(String::new());
+            *cache = Some(0);
         }
         return;
     }
     let sig = if screen.stack.is_empty() {
-        String::new()
+        0
     } else {
         signature(&locale, &active, &screen)
     };
-    if cache.as_deref() == Some(sig.as_str()) {
+    if *cache == Some(sig) {
         return;
     }
     *cache = Some(sig);

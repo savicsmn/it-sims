@@ -283,7 +283,7 @@ pub fn sync_rack_layout(
     active: Res<crate::save::ActiveGame>,
     players: Query<&Transform, (With<crate::player::controller::Player>, Without<RackRoot>)>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut last: Local<String>,
+    mut last: Local<Option<u64>>,
     mut racks: Query<
         (&RackRoot, &mut Transform, &mut Visibility),
         (Without<EmptyRackSlot>, Without<RackCable>),
@@ -300,14 +300,20 @@ pub fn sync_rack_layout(
         .single()
         .map(|t| super::player_zone(t.translation.x))
         .unwrap_or(super::PlayerZone::Doorway);
-    let signature = format!(
-        "{:?}|{:?}|{office}|{zone:?}",
-        data.owned_racks, data.rack_slots
-    );
-    if *last == signature {
+    let signature = {
+        use std::hash::{Hash, Hasher};
+        let mut h = crate::ui::theme::FnvHasher::default();
+        data.owned_racks.hash(&mut h);
+        data.rack_slots.hash(&mut h);
+        data.rack_placements.hash(&mut h);
+        office.hash(&mut h);
+        std::mem::discriminant(&zone).hash(&mut h);
+        h.finish()
+    };
+    if *last == Some(signature) {
         return;
     }
-    *last = signature;
+    *last = Some(signature);
     for (root, mut transform, mut visibility) in &mut racks {
         match crate::career::racks::placement_of(data, root.0) {
             Some(place) if !office => {

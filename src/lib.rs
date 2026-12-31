@@ -112,7 +112,11 @@ pub fn build_app() -> App {
         .init_resource::<states::ActiveOverlay>();
 
     #[cfg(target_os = "android")]
-    app.insert_resource(bevy::winit::WinitSettings::mobile());
+    // Mode reactive mobile membuat tiap tahap klik (picking -> aksi ->
+    // ganti layar -> render) menunggu event/timeout frame berikutnya,
+    // terasa sebagai klik lambat terbuka di HP. Game memakai mode
+    // Continuous saat fokus, reactive hemat daya saat tidak fokus.
+    app.insert_resource(bevy::winit::WinitSettings::game());
 
     app
 }

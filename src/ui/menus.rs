@@ -123,7 +123,7 @@ const KEY_ROWS: [&str; 3] = ["ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ"];
 
 /// Homepage: console NOC flat. Kiri identitas + fitur, kanan panel menu.
 /// Latar polos + grid tipis node UI; tanpa gambar generate/glow/kaca.
-pub fn spawn_main_menu(mut commands: Commands) {
+pub fn spawn_main_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((theme::screen_root(), BackgroundColor(theme::BG), ScreenUi))
         .with_children(|root| {
@@ -156,7 +156,19 @@ pub fn spawn_main_menu(mut commands: Commands) {
                     BorderColor::all(theme::BUTTON_BORDER),
                 ))
                 .with_children(|left| {
-                    left.spawn(theme::i18n_label("app.title", 64.0, theme::TEXT));
+                    // Logo game buatan sendiri (scripts/buat_logo.py).
+                    left.spawn((
+                        ImageNode {
+                            image: asset_server.load("icons/logo-it-sims.png"),
+                            ..default()
+                        },
+                        Node {
+                            width: px(132),
+                            height: px(132),
+                            ..default()
+                        },
+                    ));
+                    left.spawn(theme::i18n_label("app.title", 56.0, theme::TEXT));
                     left.spawn(theme::i18n_label("app.tagline", 16.0, theme::ACCENT));
                     left.spawn(theme::i18n_label("menu.hero.line1", 22.0, theme::TEXT));
                     left.spawn(theme::i18n_label("menu.hero.line2", 15.0, theme::TEXT_DIM));

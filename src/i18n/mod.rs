@@ -85,6 +85,11 @@ impl Locale {
         self.t_params(key, &[])
     }
 
+    /// Teks tanpa alokasi (pinjam dari tabel); kunci hilang -> kunci itu.
+    pub fn t_ref<'a>(&'a self, key: &'a str) -> &'a str {
+        self.bundle().get(key).map_or(key, String::as_str)
+    }
+
     /// Ambil teks lalu ganti placeholder `{nama}` dengan nilai yang diberikan.
     pub fn t_params(&self, key: &str, params: &[(&str, String)]) -> String {
         let mut out = self
@@ -116,12 +121,30 @@ impl I18nText {
     }
 }
 
-/// Perbarui semua teks berpenanda saat bahasa berganti atau komponen baru muncul.
-pub fn refresh_i18n_texts(locale: Res<Locale>, mut texts: Query<(&I18nText, &mut Text)>) {
-    for (marker, mut text) in &mut texts {
-        let next = locale.t(marker.key);
-        if text.as_str() != next {
-            **text = next;
+/// Perbarui teks berpenanda hanya saat bahasa berganti atau komponen
+/// baru muncul. Sebelumnya semua teks di-lookup + di-clone String tiap
+/// frame (ratusan alokasi/frame di layar aplikasi perangkat).
+#[allow(clippy::type_complexity)]
+pub fn refresh_i18n_texts(
+    locale: Res<Locale>,
+    mut texts: ParamSet<(
+        Query<(&I18nText, &mut Text)>,
+        Query<(&I18nText, &mut Text), Added<I18nText>>,
+    )>,
+) {
+    if locale.is_changed() {
+        for (marker, mut text) in &mut texts.p0() {
+            let next = locale.t_ref(marker.key);
+            if text.as_str() != next {
+                **text = next.to_string();
+            }
+        }
+    } else {
+        for (marker, mut text) in &mut texts.p1() {
+            let next = locale.t_ref(marker.key);
+            if text.as_str() != next {
+                **text = next.to_string();
+            }
         }
     }
 }
