@@ -24,7 +24,7 @@ fn five_slots_roundtrip_save_and_load() {
     data.tutorial_done = true;
     save_slot(&dir, 3, &data).expect("simpan slot 3");
     match read_slot(&dir, 3) {
-        SlotLoad::Loaded(loaded) => assert_eq!(loaded, data),
+        SlotLoad::Loaded(loaded) => assert_eq!(*loaded, data),
         other => panic!("slot 3 harus termuat, dapat {other:?}"),
     }
     let slots = list_slots(&dir);

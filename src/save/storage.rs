@@ -54,7 +54,7 @@ impl DataDir {
 #[derive(Debug, Clone)]
 pub enum SlotLoad {
     Empty,
-    Loaded(SaveData),
+    Loaded(Box<SaveData>),
     Broken {
         message: String,
         backup: Option<PathBuf>,
@@ -117,7 +117,7 @@ pub fn read_slot(dir: &Path, slot: usize) -> SlotLoad {
     };
 
     match migrate_value(value) {
-        Ok(data) => SlotLoad::Loaded(data),
+        Ok(data) => SlotLoad::Loaded(Box::new(data)),
         Err(err) => SlotLoad::Broken {
             message: migrate_error_message(&err),
             backup: backup_broken(&path),

@@ -1,5 +1,5 @@
 // Definisi insiden dan task rutin Milestone 3 (PRD Bagian 8).
-// Pool Junior + Engineer; Senior/Kepala menyusul Milestone 4.
+// Pool Junior + Engineer (M3) + Senior + Kepala (M4, PRD Bagian 8).
 // action: Dashboard | Terminal | Config | Interact (cara menyelesaikan di UI yang ada).
 [
     (id: "check_dashboard", min_rank: "junior_noc", category: "routine", action: Dashboard, priority: Rendah, base_xp: 10, sla_secs: 180.0, rep_resolve: 1, rep_fail: -2, validations: []),
@@ -34,4 +34,18 @@
     (id: "latency_hop", min_rank: "engineer_noc", category: "diagnosis", action: Terminal, priority: Sedang, base_xp: 70, sla_secs: 300.0, rep_resolve: 2, rep_fail: -5, validations: []),
     (id: "dhcp_exhausted", min_rank: "engineer_noc", category: "config", action: Config, priority: Sedang, base_xp: 80, sla_secs: 300.0, rep_resolve: 2, rep_fail: -5, validations: ["DHCP_POOL"]),
     (id: "ap_channel_overlap", min_rank: "engineer_noc", category: "config", action: Config, priority: Sedang, base_xp: 70, sla_secs: 300.0, rep_resolve: 2, rep_fail: -5, validations: ["AP_CHANNEL"]),
+    // Pool Senior NOC (M4): XP 150-300 sesuai PRD Bagian 9.
+    (id: "backbone_failover", min_rank: "senior_noc", category: "config", action: Config, priority: Tinggi, base_xp: 250, sla_secs: 420.0, rep_resolve: 4, rep_fail: -8, validations: ["ROUTE_NEXT_HOP", "ROUTING_LOOP"]),
+    (id: "routing_loop_major", min_rank: "senior_noc", category: "config", action: Config, priority: Tinggi, base_xp: 220, sla_secs: 420.0, rep_resolve: 4, rep_fail: -8, validations: ["ROUTING_LOOP", "ROUTE_NEXT_HOP"]),
+    (id: "ddos_attack", min_rank: "senior_noc", category: "config", action: Config, priority: Tinggi, base_xp: 280, sla_secs: 420.0, rep_resolve: 4, rep_fail: -8, validations: ["QOS_LIMIT"]),
+    (id: "power_outage_ups", min_rank: "senior_noc", category: "physical", action: Interact, priority: Tinggi, base_xp: 250, sla_secs: 420.0, rep_resolve: 4, rep_fail: -8, validations: ["DEVICE_CAPACITY"]),
+    (id: "storm_links", min_rank: "senior_noc", category: "diagnosis", action: Terminal, priority: Tinggi, base_xp: 200, sla_secs: 420.0, rep_resolve: 3, rep_fail: -7, validations: ["FIBER_ATTENUATION", "AP_CHANNEL"]),
+    (id: "olt_capacity_full", min_rank: "senior_noc", category: "config", action: Config, priority: Sedang, base_xp: 180, sla_secs: 420.0, rep_resolve: 3, rep_fail: -6, validations: ["DEVICE_CAPACITY", "QOS_LIMIT"]),
+    (id: "new_route_corporate", min_rank: "senior_noc", category: "config", action: Config, priority: Sedang, base_xp: 170, sla_secs: 420.0, rep_resolve: 3, rep_fail: -6, validations: ["ROUTE_NEXT_HOP", "SUBNET_OVERLAP"]),
+    // Pool Kepala NOC (M4): insiden mayor 400 XP, lainnya 150-300.
+    (id: "major_multi_tower", min_rank: "kepala_noc", category: "major", action: Dashboard, priority: Tinggi, base_xp: 400, sla_secs: 600.0, rep_resolve: 5, rep_fail: -15, validations: ["FIBER_ATTENUATION", "AP_CHANNEL", "VLAN_MATCH", "ROUTE_NEXT_HOP", "ROUTING_LOOP", "QOS_LIMIT", "DEVICE_CAPACITY"]),
+    (id: "config_audit_all", min_rank: "kepala_noc", category: "diagnosis", action: Terminal, priority: Sedang, base_xp: 250, sla_secs: 480.0, rep_resolve: 4, rep_fail: -8, validations: ["VLAN_MATCH", "NAT_REQUIRED", "DNS_REACHABLE"]),
+    (id: "upgrade_budget", min_rank: "kepala_noc", category: "management", action: Dashboard, priority: Sedang, base_xp: 250, sla_secs: 480.0, rep_resolve: 4, rep_fail: -8, validations: ["DEVICE_CAPACITY"]),
+    (id: "shift_schedule_plan", min_rank: "kepala_noc", category: "management", action: Dashboard, priority: Rendah, base_xp: 150, sla_secs: 480.0, rep_resolve: 3, rep_fail: -5, validations: []),
+    (id: "company_negotiation", min_rank: "kepala_noc", category: "management", action: Dashboard, priority: Sedang, base_xp: 200, sla_secs: 480.0, rep_resolve: 3, rep_fail: -6, validations: []),
 ]

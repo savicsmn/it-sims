@@ -203,6 +203,8 @@ fn spawn_pause(mut commands: Commands) {
             "tutorial.title",
             300.0,
         ));
+        // Masuk edukasi M4 dari jeda: fase tetap Paused (timer berhenti).
+        root.spawn(theme::button_i18n(UiAction::EduOpen, "pause.learn", 300.0));
         root.spawn(theme::button_i18n(
             UiAction::PauseMenu,
             "pause.save_menu",
@@ -345,6 +347,45 @@ fn spawn_recap(
                     BorderColor::all(theme::BUTTON_BORDER),
                     children![(Text::new(label), theme::font(14.0), TextColor(theme::TEXT))],
                 ));
+            }
+        });
+        // Edukasi M4 dari rekap: belajar/sandbox selalu, ujian promosi
+        // hanya bila eligible; bila tidak, tampilkan syaratnya.
+        root.spawn(Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(theme::button_i18n(UiAction::EduOpen, "recap.learn", 220.0));
+            match crate::education::exam::exam_eligible(&active.data) {
+                Ok(()) => {
+                    row.spawn(theme::button_i18n(
+                        UiAction::EduExamStart,
+                        "recap.exam",
+                        220.0,
+                    ));
+                }
+                Err(err) => {
+                    let reason = match err {
+                        crate::education::exam::ExamError::NotEnoughXp => {
+                            locale.t("edu.exam_locked_xp")
+                        }
+                        crate::education::exam::ExamError::Cooldown => locale.t_params(
+                            "edu.exam_locked_cooldown",
+                            &[("xp", active.data.exam_cooldown_until_xp.to_string())],
+                        ),
+                        crate::education::exam::ExamError::TopRank => {
+                            locale.t("edu.exam_locked_top")
+                        }
+                    };
+                    row.spawn((
+                        Text::new(locale.t_params("recap.exam_locked", &[("reason", reason)])),
+                        theme::font(13.0),
+                        TextColor(theme::TEXT_DIM),
+                    ));
+                }
             }
         });
         root.spawn(Node {
