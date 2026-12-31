@@ -66,6 +66,27 @@ pub enum UiAction {
     TerminalQuickValidate,
     TerminalQuickLog,
     TerminalClear,
+    // Edukasi M4: kurikulum, glosarium, sandbox, ujian, mini-game
+    EduOpen,
+    EduClose,
+    EduBack,
+    EduModule(u8),
+    EduTaskDone(usize),
+    EduQuizAnswer(usize),
+    EduGlossary,
+    EduGlossaryNext,
+    EduSandbox,
+    SandboxBreakDns,
+    SandboxFixDns,
+    SandboxToggleVlan,
+    SandboxToggleLink,
+    SandboxCheck,
+    SandboxReset,
+    EduExamStart,
+    ExamChoose(usize),
+    MinigameOpen(u8),
+    MinigameStep(usize),
+    MinigameReset,
 }
 
 /// Antrean aksi UI; tiap sistem handler mengambil aksi yang dia tangani saja.

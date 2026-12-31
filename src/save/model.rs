@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::Lang;
 
 /// Versi format save saat ini. Wajib dinaikkan bila struktur berubah.
-pub const SAVE_VERSION: u32 = 3;
+pub const SAVE_VERSION: u32 = 4;
 
 /// Jumlah slot simpan minimal sesuai SPESIFIKASI-AI.md Bagian 14.
 pub const MAX_SLOTS: usize = 5;
@@ -68,6 +68,27 @@ pub struct SaveData {
     /// Berapa kali karakter pernah dipecat (reputasi 0).
     #[serde(default)]
     pub fired_count: u32,
+    /// ID task kurikulum M4 yang sudah pernah selesai (m01t1..m10t3).
+    #[serde(default)]
+    pub completed_curriculum_tasks: Vec<String>,
+    /// Modul M4 yang kuisnya sudah lulus.
+    #[serde(default)]
+    pub completed_quizzes: Vec<u8>,
+    /// Hari terakhir XP edukasi sandbox diklaim (batas harian M4).
+    #[serde(default)]
+    pub sandbox_xp_day: u32,
+    /// XP edukasi sandbox yang sudah diklaim pada hari itu.
+    #[serde(default)]
+    pub sandbox_xp_today: u32,
+    /// XP minimum sebelum boleh ujian promosi lagi setelah gagal (M4).
+    #[serde(default)]
+    pub exam_cooldown_until_xp: u32,
+    /// Berapa kali ujian promosi pernah ditempuh (M4).
+    #[serde(default)]
+    pub exam_attempts: u32,
+    /// ID mini-game tangan yang sudah pernah selesai (M4).
+    #[serde(default)]
+    pub minigames_done: Vec<String>,
 }
 
 impl Default for SaveData {
@@ -91,6 +112,13 @@ impl Default for SaveData {
             task_history: Vec::new(),
             owned_tools: Vec::new(),
             fired_count: 0,
+            completed_curriculum_tasks: Vec::new(),
+            completed_quizzes: Vec::new(),
+            sandbox_xp_day: 0,
+            sandbox_xp_today: 0,
+            exam_cooldown_until_xp: 0,
+            exam_attempts: 0,
+            minigames_done: Vec::new(),
         }
     }
 }

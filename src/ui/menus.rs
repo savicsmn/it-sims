@@ -856,6 +856,7 @@ pub fn handle_menu_actions(
                 }
                 match read_slot(&dir.0, slot) {
                     SlotLoad::Loaded(data) => {
+                        let data = *data;
                         settings.lang = data.language;
                         locale.set_lang(data.language);
                         persist_settings(&settings, &dir);

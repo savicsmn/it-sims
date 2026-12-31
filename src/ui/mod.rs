@@ -2,6 +2,7 @@
 
 pub mod actions;
 pub mod dialogs;
+pub mod education_screens;
 pub mod hud;
 pub mod menus;
 pub mod theme;
@@ -33,7 +34,8 @@ pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<PendingAction>()
+        app.add_plugins(education_screens::EducationScreensPlugin)
+            .init_resource::<PendingAction>()
             .init_resource::<SelectedSlot>()
             .init_resource::<NewCharacter>()
             .init_resource::<NewCharacterError>()
