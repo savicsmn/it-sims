@@ -2,7 +2,7 @@
 
 use bevy::prelude::Resource;
 
-use crate::career::{promotion, salary};
+use crate::career::{company, promotion};
 use crate::save::model::SaveData;
 
 /// Ringkasan satu shift yang baru selesai untuk layar rekap.
@@ -17,6 +17,8 @@ pub struct LastRecap {
     pub salary: u32,
     pub rep_delta: i32,
     pub promotion_ready: bool,
+    /// Anggaran upgrade yang diberikan shift ini (Kepala NOC, M5).
+    pub budget_granted: u32,
 }
 
 impl LastRecap {
@@ -63,8 +65,10 @@ pub fn finish_shift_for(
     rep_delta: i32,
     night: bool,
 ) -> LastRecap {
-    let salary = salary::shift_pay_for(&data.rank, night);
+    // Gaji mengikuti pengali tawaran perusahaan (M5) + lembur malam.
+    let salary = company::shift_pay_with_company(data, night);
     data.money = data.money.saturating_add(salary);
+    let budget_granted = company::grant_shift_budget(data);
     data.shifts_worked = data.shifts_worked.saturating_add(1);
     LastRecap {
         day: data.day,
@@ -76,5 +80,6 @@ pub fn finish_shift_for(
         salary,
         rep_delta,
         promotion_ready: promotion::xp_ready_for_exam(&data.rank, data.xp),
+        budget_granted,
     }
 }

@@ -87,6 +87,13 @@ fn migrate_v1(value: Value) -> Result<SaveData, MigrateError> {
         exam_cooldown_until_xp: 0,
         exam_attempts: 0,
         minigames_done: Vec::new(),
+        previous_company: String::new(),
+        competitor_company: String::new(),
+        company_transfers: 0,
+        salary_permille: 1000,
+        budget_balance: 0,
+        company_upgrades: Vec::new(),
+        budget_spent: 0,
     })
 }
 
@@ -103,8 +110,9 @@ pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
 
     match version {
         1 => migrate_v1(value),
-        // v2/v3 -> v4: field M3/M4 memakai #[serde(default)], cukup naikkan versi.
-        2 | 3 => {
+        // v2/v3/v4 -> v5: field M3/M4/M5 memakai #[serde(default)],
+        // cukup naikkan versi (salary_permille default 1000).
+        2..=4 => {
             let mut data: SaveData = serde_json::from_value(value)
                 .map_err(|err| MigrateError::InvalidFormat(err.to_string()))?;
             data.save_version = SAVE_VERSION;

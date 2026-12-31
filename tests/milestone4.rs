@@ -267,7 +267,11 @@ fn exam_pass_promotes_and_fail_punishes_with_cooldown() {
 
 #[test]
 fn senior_and_kepala_pools_open_by_rank() {
-    assert_eq!(definitions().len(), 44, "32 lama + 7 senior + 5 kepala");
+    assert_eq!(
+        definitions().len(),
+        50,
+        "32 lama + 7 senior + 5 kepala + 6 eksklusif perusahaan M5"
+    );
     let senior_ids = [
         "backbone_failover",
         "routing_loop_major",
@@ -461,7 +465,7 @@ fn glossary_at_least_24_terms_and_searchable() {
 
 #[test]
 fn save_v3_migrates_to_v4_with_education_defaults() {
-    assert_eq!(SAVE_VERSION, 4);
+    assert_eq!(SAVE_VERSION, 5);
     let mut value = serde_json::to_value(SaveData::default()).unwrap();
     value["save_version"] = serde_json::json!(3);
     let obj = value.as_object_mut().unwrap();
@@ -477,7 +481,7 @@ fn save_v3_migrates_to_v4_with_education_defaults() {
         obj.remove(field);
     }
     let migrated = migrate_value(value).expect("save v3 harus termigrasi ke v4");
-    assert_eq!(migrated.save_version, 4);
+    assert_eq!(migrated.save_version, 5);
     assert!(migrated.completed_curriculum_tasks.is_empty());
     assert!(migrated.completed_quizzes.is_empty());
     assert_eq!(migrated.sandbox_xp_day, 0);

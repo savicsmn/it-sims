@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::Lang;
 
 /// Versi format save saat ini. Wajib dinaikkan bila struktur berubah.
-pub const SAVE_VERSION: u32 = 4;
+pub const SAVE_VERSION: u32 = 5;
 
 /// Jumlah slot simpan minimal sesuai SPESIFIKASI-AI.md Bagian 14.
 pub const MAX_SLOTS: usize = 5;
@@ -89,6 +89,34 @@ pub struct SaveData {
     /// ID mini-game tangan yang sudah pernah selesai (M4).
     #[serde(default)]
     pub minigames_done: Vec<String>,
+    /// Perusahaan sebelumnya sebelum pindah terakhir (M5); kosong bila belum.
+    #[serde(default)]
+    pub previous_company: String,
+    /// Perusahaan lama yang kini jadi kompetitor di event (M5).
+    #[serde(default)]
+    pub competitor_company: String,
+    /// Berapa kali karakter pindah perusahaan (M5).
+    #[serde(default)]
+    pub company_transfers: u32,
+    /// Pengali gaji dasar dalam permille dari tawaran perusahaan (M5).
+    /// 1000 = gaji dasar jabatan persis; ikut terbawa saat promosi.
+    #[serde(default = "default_salary_permille")]
+    pub salary_permille: u32,
+    /// Saldo anggaran upgrade perusahaan, hanya Kepala NOC (M5).
+    #[serde(default)]
+    pub budget_balance: u32,
+    /// Upgrade perusahaan yang dibeli dari anggaran (boleh berulang, maks
+    /// level per jenis dibatasi logika anggaran; milik perusahaan, tidak
+    /// ikut saat pindah).
+    #[serde(default)]
+    pub company_upgrades: Vec<String>,
+    /// Total anggaran yang sudah dibelanjakan di perusahaan ini (M5).
+    #[serde(default)]
+    pub budget_spent: u32,
+}
+
+fn default_salary_permille() -> u32 {
+    1000
 }
 
 impl Default for SaveData {
@@ -119,6 +147,13 @@ impl Default for SaveData {
             exam_cooldown_until_xp: 0,
             exam_attempts: 0,
             minigames_done: Vec::new(),
+            previous_company: String::new(),
+            competitor_company: String::new(),
+            company_transfers: 0,
+            salary_permille: 1000,
+            budget_balance: 0,
+            company_upgrades: Vec::new(),
+            budget_spent: 0,
         }
     }
 }
