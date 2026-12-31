@@ -171,7 +171,7 @@ pub fn apply_incident_resolved(
     tally.rep_delta += rep_delta;
     tally.resolved += 1;
     plan.done += 1;
-    if definition_id == "dns_misconfig" {
+    if matches!(definition_id.as_str(), "dns_misconfig" | "office_dns_wrong") {
         *status = NetworkStatus::Healthy;
     }
     if let Err(err) = game.save(dir) {

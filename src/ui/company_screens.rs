@@ -19,8 +19,8 @@ use bevy::ui_widgets::Button;
 
 use crate::career::company::{
     BUDGET_UPGRADES, BudgetError, CompanyDef, InterviewSession, JobOffer, TransferError,
-    accept_offer, budget_upgrade_level, companies, company_of, compute_offer, reject_offer,
-    spend_budget, start_interview, transfer_eligible,
+    accept_offer, budget_upgrade_level, companies_for_path, company_of, compute_offer,
+    reject_offer, spend_budget, start_interview, transfer_eligible,
 };
 use crate::i18n::Locale;
 use crate::incidents::TaskAction;
@@ -131,7 +131,7 @@ pub fn handle_company_actions(
                 Err(_) => screen.message = locale.t("company.locked_rank"),
             },
             UiAction::CompanyApply(index) => {
-                if let Some(target) = companies().get(index) {
+                if let Some(target) = companies_for_path(active.data.path).get(index) {
                     match start_interview(&active.data, target.id) {
                         Ok(session) => {
                             screen.interview = Some(session);
@@ -147,6 +147,9 @@ pub fn handle_company_actions(
                         }
                         Err(TransferError::UnknownCompany) => {
                             screen.message = locale.t("company.unknown_company");
+                        }
+                        Err(TransferError::WrongPath) => {
+                            screen.message = locale.t("company.wrong_path");
                         }
                     }
                 }
@@ -297,7 +300,11 @@ fn label_button(parent: &mut ChildSpawnerCommands, action: UiAction, label: Stri
 
 fn company_line(locale: &Locale, company: &CompanyDef) -> String {
     locale.t_params(
-        "company.detail",
+        if crate::career::office::is_office_company(company.id) {
+            "company.detail_office"
+        } else {
+            "company.detail"
+        },
         &[
             (
                 "scale",
@@ -392,7 +399,7 @@ fn spawn_vacancies(panel: &mut ChildSpawnerCommands, locale: &Locale, active: &A
         13.0,
         theme::TEXT_DIM,
     );
-    for (index, company) in companies().iter().enumerate() {
+    for (index, company) in companies_for_path(active.data.path).iter().enumerate() {
         let is_current = company.id == active.data.company;
         let name = locale.t(&format!("company.{}", company.id));
         let salary_line = locale.t_params(

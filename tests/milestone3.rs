@@ -16,7 +16,8 @@ use it_sims::shift::recap::finish_shift_for;
 
 #[test]
 fn definitions_cover_junior_and_engineer_pools() {
-    assert_eq!(definitions().len(), 50);
+    // 50 pool NOC (M3-M5) + 35 pool kantor (M6).
+    assert_eq!(definitions().len(), 85);
     let junior = pool_for_rank("junior_noc");
     let engineer = pool_for_rank("engineer_noc");
     assert!(junior.iter().all(|d| d.min_rank == "junior_noc"));
@@ -36,10 +37,10 @@ fn definitions_cover_junior_and_engineer_pools() {
     for def in definitions() {
         match def.category.as_str() {
             "routine" => assert!((5..=15).contains(&def.base_xp), "{}", def.id),
-            _ if def.min_rank == "junior_noc" => {
+            _ if def.min_rank.starts_with("junior_") => {
                 assert!((20..=50).contains(&def.base_xp), "{}", def.id)
             }
-            _ if def.min_rank == "engineer_noc" => {
+            _ if def.min_rank.starts_with("engineer_") => {
                 assert!((60..=120).contains(&def.base_xp), "{}", def.id)
             }
             // Senior 150-300, Kepala sampai mayor 400 (M4).

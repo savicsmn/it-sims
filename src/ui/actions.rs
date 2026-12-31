@@ -18,6 +18,8 @@ pub enum UiAction {
     CharClear,
     CharRandom,
     CharToggleLang,
+    /// Pilih jalur karier: true = IT kantor, false = NOC (M6).
+    CharSelectPath(bool),
     CharConfirm,
     // Pengaturan
     SettingsLang,

@@ -108,7 +108,7 @@ pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
         .and_then(|v| u32::try_from(v).ok())
         .ok_or_else(|| MigrateError::InvalidFormat("field save_version tidak ada".to_string()))?;
 
-    match version {
+    let mut data = match version {
         1 => migrate_v1(value),
         // v2/v3/v4 -> v5: field M3/M4/M5 memakai #[serde(default)],
         // cukup naikkan versi (salary_permille default 1000).
@@ -121,5 +121,33 @@ pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
         v if v == SAVE_VERSION => serde_json::from_value(value)
             .map_err(|err| MigrateError::InvalidFormat(err.to_string())),
         other => Err(MigrateError::UnsupportedVersion(other)),
+    }?;
+    normalize_path(&mut data);
+    Ok(data)
+}
+
+/// Jaga konsistensi jalur/jabatan/perusahaan (M6): save lama tidak pernah
+/// bisa membuat karakter kantor, tetapi bila field-nya tidak selaras
+/// (mis. suntingan manual), petakan tingkat jabatan ke jalur yang dipilih
+/// dan perusahaan ke perusahaan awal jalur itu, tanpa mengubah progres.
+fn normalize_path(data: &mut SaveData) {
+    let level = crate::career::promotion::rank_level(&data.rank) as usize;
+    match data.path {
+        CareerPath::OfficeIt => {
+            if !crate::career::office::is_office_rank(&data.rank) {
+                data.rank = crate::career::office::OFFICE_RANKS[level].to_string();
+            }
+            if !crate::career::office::is_office_company(&data.company) {
+                data.company = crate::career::office::DEFAULT_OFFICE_COMPANY.to_string();
+            }
+        }
+        CareerPath::Noc => {
+            if crate::career::office::is_office_rank(&data.rank) {
+                data.rank = crate::career::promotion::RANKS[level].to_string();
+            }
+            if crate::career::office::is_office_company(&data.company) {
+                data.company = "local_isp".to_string();
+            }
+        }
     }
 }

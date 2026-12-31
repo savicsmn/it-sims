@@ -12,11 +12,12 @@ pub const NIGHT_XP_MULTIPLIER: f32 = 1.25;
 
 /// Gaji satu shift siang per ID jabatan.
 pub fn shift_pay(rank: &str) -> u32 {
+    // Gaji dasar jalur kantor sejajar NOC per tingkat (mata uang game).
     match rank {
-        "junior_noc" => 150_000,
-        "engineer_noc" => 300_000,
-        "senior_noc" => 550_000,
-        "kepala_noc" => 900_000,
+        "junior_noc" | "junior_office" => 150_000,
+        "engineer_noc" | "engineer_office" => 300_000,
+        "senior_noc" | "senior_office" => 550_000,
+        "kepala_noc" | "kepala_office" => 900_000,
         _ => 150_000,
     }
 }

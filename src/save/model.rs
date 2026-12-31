@@ -161,9 +161,17 @@ impl Default for SaveData {
 impl SaveData {
     /// Karakter baru untuk slot kosong.
     pub fn new_character(name: &str, path: CareerPath, language: Lang) -> Self {
+        // Jalur kantor (M6) mulai sebagai Junior IT Kantor di perusahaan
+        // kantor kecil; jalur NOC tetap persis seperti sebelumnya.
+        let (company, rank) = match path {
+            CareerPath::Noc => ("local_isp", "junior_noc"),
+            CareerPath::OfficeIt => ("kantor_kecil", "junior_office"),
+        };
         Self {
             name: name.trim().to_string(),
             path,
+            company: company.to_string(),
+            rank: rank.to_string(),
             language,
             ..Self::default()
         }

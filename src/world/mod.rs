@@ -23,6 +23,44 @@ use bevy::ui::IsDefaultUiCamera;
 #[derive(Component)]
 pub struct GameplayEntity;
 
+/// Ruangan pemilik entity (M6): hanya ruangan jalur karakter aktif yang
+/// terlihat; ruangan lain disembunyikan, tidak di-spawn ulang.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoomKind {
+    Noc,
+    Office,
+}
+
+impl RoomKind {
+    pub fn initial_visibility(self) -> Visibility {
+        match self {
+            Self::Noc => Visibility::Inherited,
+            Self::Office => Visibility::Hidden,
+        }
+    }
+}
+
+/// Sistem: tampilkan ruangan sesuai jalur karakter aktif (event-driven,
+/// hanya berjalan saat data karakter berubah).
+fn sync_room_visibility(
+    active: Res<crate::save::ActiveGame>,
+    mut rooms: Query<(&RoomKind, &mut Visibility)>,
+) {
+    if !active.is_changed() {
+        return;
+    }
+    let office = active.data.path == crate::save::model::CareerPath::OfficeIt;
+    for (kind, mut visibility) in &mut rooms {
+        let want = match (kind, office) {
+            (RoomKind::Office, true) | (RoomKind::Noc, false) => Visibility::Inherited,
+            _ => Visibility::Hidden,
+        };
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
+}
+
 /// Kamera orang pertama pemain.
 #[derive(Component)]
 pub struct PlayerCamera;
@@ -102,6 +140,7 @@ fn setup_world(
             WorldAssetRoot(asset_server.load(spec.scene_path())),
             Transform::from_xyz(x, y, z),
             GameplayEntity,
+            RoomKind::Noc,
         ));
     }
     // Genset di sudut kanan depan.
@@ -110,51 +149,68 @@ fn setup_world(
         WorldAssetRoot(asset_server.load(genset.scene_path())),
         Transform::from_xyz(4.25, 0.0, 2.55),
         GameplayEntity,
+        RoomKind::Noc,
     ));
 
     // LED indikator di depan perangkat utama.
     let led_mesh = meshes.add(Cuboid::new(0.04, 0.04, 0.025));
-    spawn_led(
+    let led_entity = spawn_led(
         &mut commands,
         led_mesh.clone(),
         &led_mats,
         LedKind::RouterStatus,
         Vec3::new(3.12, 0.80, -1.84),
     );
-    spawn_led(
+    commands.entity(led_entity).insert(RoomKind::Noc);
+    let led_entity = spawn_led(
         &mut commands,
         led_mesh.clone(),
         &led_mats,
         LedKind::SwitchLink,
         Vec3::new(2.10, 1.99, -2.34),
     );
-    spawn_led(
+    commands.entity(led_entity).insert(RoomKind::Noc);
+    let led_entity = spawn_led(
         &mut commands,
         led_mesh.clone(),
         &led_mats,
         LedKind::OltStatus,
         Vec3::new(3.35, 1.99, -2.34),
     );
-    spawn_led(
+    commands.entity(led_entity).insert(RoomKind::Noc);
+    let led_entity = spawn_led(
         &mut commands,
         led_mesh.clone(),
         &led_mats,
         LedKind::ServerStatus,
         Vec3::new(2.10, 1.99, -2.74),
     );
-    spawn_led(
+    commands.entity(led_entity).insert(RoomKind::Noc);
+    let led_entity = spawn_led(
         &mut commands,
         led_mesh.clone(),
         &led_mats,
         LedKind::ServerStatus,
         Vec3::new(3.35, 1.99, -2.74),
     );
-    spawn_led(
+    commands.entity(led_entity).insert(RoomKind::Noc);
+    let led_entity = spawn_led(
         &mut commands,
         led_mesh,
         &led_mats,
         LedKind::ApStatus,
         Vec3::new(0.80, 2.92, 0.80),
+    );
+    commands.entity(led_entity).insert(RoomKind::Noc);
+
+    // Ruang kantor (M6) dibangun sekali, tersembunyi sampai jalur kantor.
+    office_room::spawn_office_room(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &catalog,
+        &led_mats,
     );
 
     // Texture target kamera 3D: ukuran fisik window x skala render preset.
@@ -224,6 +280,7 @@ impl Plugin for WorldPlugin {
         app.add_systems(
             Startup,
             setup_world.after(crate::devices::led::prepare_led_materials),
-        );
+        )
+        .add_systems(Update, sync_room_visibility);
     }
 }

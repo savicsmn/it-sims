@@ -56,6 +56,14 @@ pub struct IncidentDefinition {
     /// terisi = eksklusif perusahaan itu, sehingga pool berubah saat pindah.
     #[serde(default)]
     pub companies: Vec<String>,
+    /// Jalur karier pemilik task (M6): "noc" (default data lama) atau
+    /// "office". Pool kedua jalur tidak pernah tercampur.
+    #[serde(default = "default_path")]
+    pub path: String,
+}
+
+fn default_path() -> String {
+    "noc".to_string()
 }
 
 impl IncidentDefinition {
@@ -98,20 +106,30 @@ pub fn definition(id: &str) -> Option<&'static IncidentDefinition> {
 /// Urutan tingkat jabatan untuk menyaring pool insiden.
 pub fn rank_level(rank: &str) -> u32 {
     match rank {
-        "junior_noc" => 0,
-        "engineer_noc" => 1,
-        "senior_noc" => 2,
-        "kepala_noc" => 3,
+        "junior_noc" | "junior_office" => 0,
+        "engineer_noc" | "engineer_office" => 1,
+        "senior_noc" | "senior_office" => 2,
+        "kepala_noc" | "kepala_office" => 3,
         _ => 0,
+    }
+}
+
+/// Kunci jalur ("noc"/"office") dari ID jabatan.
+pub fn path_key_of_rank(rank: &str) -> &'static str {
+    if rank.ends_with("_office") {
+        "office"
+    } else {
+        "noc"
     }
 }
 
 /// Pool task yang terbuka untuk jabatan tertentu (rutin selalu terbuka).
 pub fn pool_for_rank(rank: &str) -> Vec<&'static IncidentDefinition> {
     let level = rank_level(rank);
+    let path = path_key_of_rank(rank);
     definitions()
         .iter()
-        .filter(|d| rank_level(&d.min_rank) <= level)
+        .filter(|d| d.path == path && rank_level(&d.min_rank) <= level)
         .collect()
 }
 

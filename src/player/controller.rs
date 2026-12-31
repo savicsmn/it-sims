@@ -112,6 +112,7 @@ pub fn movement_system(
     overlay: Res<ActiveOverlay>,
     touch: Res<TouchControls>,
     interaction: Res<crate::player::interact::InteractionState>,
+    active: Res<crate::save::ActiveGame>,
     mut pending: ResMut<PendingAction>,
     mut player: Query<(&Player, &mut Transform)>,
 ) {
@@ -158,7 +159,12 @@ pub fn movement_system(
     pos.y = crate::world::noc_room::EYE_HEIGHT;
 
     // Gerak per sumbu agar bisa meluncur di dinding.
-    let colliders = room_colliders();
+    // Collider mengikuti ruangan jalur karakter (M6).
+    let colliders = if active.data.path == crate::save::model::CareerPath::OfficeIt {
+        crate::world::office_room::office_colliders()
+    } else {
+        room_colliders()
+    };
     let limit_x = ROOM_HALF_W - PLAYER_RADIUS - 0.05;
     let limit_z = ROOM_HALF_D - PLAYER_RADIUS - 0.05;
 

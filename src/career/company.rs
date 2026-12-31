@@ -20,7 +20,7 @@ use crate::network::model::{
     InterfaceConfig, Ipv4Cidr, LinkMedia, LinkStatus, NetworkLink, NetworkNode, NetworkState,
     NodeKind, PonProfile, PortMode,
 };
-use crate::save::model::SaveData;
+use crate::save::model::{CareerPath, SaveData};
 use std::net::Ipv4Addr;
 
 /// ID perusahaan awal untuk karakter baru.
@@ -140,7 +140,18 @@ pub fn companies() -> &'static [CompanyDef] {
 }
 
 pub fn company_by_id(id: &str) -> Option<&'static CompanyDef> {
-    COMPANIES.iter().find(|c| c.id == id)
+    COMPANIES
+        .iter()
+        .chain(super::office::OFFICE_COMPANIES.iter())
+        .find(|c| c.id == id)
+}
+
+/// Lowongan sesuai jalur karakter (M6): ISP untuk NOC, kantor untuk IT kantor.
+pub fn companies_for_path(path: CareerPath) -> &'static [CompanyDef] {
+    match path {
+        CareerPath::Noc => &COMPANIES,
+        CareerPath::OfficeIt => &super::office::OFFICE_COMPANIES,
+    }
 }
 
 /// Definisi perusahaan karakter; ID tak dikenal jatuh ke perusahaan awal
@@ -163,6 +174,8 @@ pub enum TransferError {
     UnknownCompany,
     /// Tujuan sama dengan perusahaan sekarang.
     SameCompany,
+    /// Tujuan beda jalur karier (ISP vs kantor, M6).
+    WrongPath,
 }
 
 /// Boleh membuka lowongan? Setelah Engineer, atau saat dipecat.
@@ -254,6 +267,9 @@ pub fn start_interview(
     let target = company_by_id(target_company).ok_or(TransferError::UnknownCompany)?;
     if target.id == data.company {
         return Err(TransferError::SameCompany);
+    }
+    if super::office::is_office_company(target.id) != (data.path == CareerPath::OfficeIt) {
+        return Err(TransferError::WrongPath);
     }
     let mut pool: Vec<_> = pool_for_company(&data.rank, target.id)
         .into_iter()
@@ -368,6 +384,9 @@ pub fn accept_offer(
     if target.id == data.company {
         return Err(TransferError::SameCompany);
     }
+    if super::office::is_office_company(target.id) != (data.path == CareerPath::OfficeIt) {
+        return Err(TransferError::WrongPath);
+    }
     let from = data.company.clone();
     data.previous_company = from.clone();
     data.competitor_company = from.clone();
@@ -449,7 +468,7 @@ pub enum BudgetError {
 /// Beri anggaran shift ini (hanya Kepala NOC). Mengembalikan jumlah yang
 /// diberikan; jabatan lain selalu 0 dan saldo tidak berubah.
 pub fn grant_shift_budget(data: &mut SaveData) -> u32 {
-    if data.rank != "kepala_noc" {
+    if !matches!(data.rank.as_str(), "kepala_noc" | "kepala_office") {
         return 0;
     }
     let amount = company_of(data).budget_per_shift;
@@ -459,7 +478,7 @@ pub fn grant_shift_budget(data: &mut SaveData) -> u32 {
 
 /// Belanjakan anggaran untuk satu level upgrade perusahaan.
 pub fn spend_budget(data: &mut SaveData, upgrade_id: &str) -> Result<u32, BudgetError> {
-    if data.rank != "kepala_noc" {
+    if !matches!(data.rank.as_str(), "kepala_noc" | "kepala_office") {
         return Err(BudgetError::NotKepala);
     }
     let upgrade = budget_upgrade_by_id(upgrade_id).ok_or(BudgetError::UnknownUpgrade)?;
@@ -484,6 +503,10 @@ pub fn spend_budget(data: &mut SaveData, upgrade_id: &str) -> Result<u32, Budget
 /// tetapi tetap sehat menurut 15 aturan validasi. Router hanya core di
 /// ruang NOC; pelanggan adalah ONT remote satu model kelas F663.
 pub fn topology_for_company(company_id: &str, upgrades: &[String]) -> NetworkState {
+    // Jalur kantor (M6): topologi kantor, tanpa OLT/ONT/splitter.
+    if super::office::is_office_company(company_id) {
+        return super::office::office_topology(company_id);
+    }
     let company = company_by_id(company_id).unwrap_or(&COMPANIES[0]);
     let mut state = NetworkState::default_noc_topology();
     let vlan = company.vlan_base;
