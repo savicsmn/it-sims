@@ -85,11 +85,13 @@ impl ActiveIncident {
     /// Mulai task M3 dari definisinya.
     pub fn begin_task(def: &IncidentDefinition, sla_secs: f32, variables: TaskVariables) -> Self {
         Self {
-            kind: Some(if def.id == "dns_misconfig" {
-                IncidentKind::DnsMisconfig
-            } else {
-                IncidentKind::Other
-            }),
+            kind: Some(
+                if matches!(def.id.as_str(), "dns_misconfig" | "office_dns_wrong") {
+                    IncidentKind::DnsMisconfig
+                } else {
+                    IncidentKind::Other
+                },
+            ),
             definition_id: Some(def.id.clone()),
             action: Some(def.action),
             priority: def.priority,

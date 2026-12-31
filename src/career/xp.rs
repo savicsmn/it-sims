@@ -37,10 +37,11 @@ pub fn task_xp(base_xp: u32, repeat_count: u32, first_time: bool) -> u32 {
 
 /// Ambang XP berikutnya untuk jabatan saat ini; None untuk jabatan tertinggi.
 pub fn next_promotion_xp(rank: &str) -> Option<u32> {
+    // Ambang sama untuk jalur kantor (sejajar, XP lama-sulit PRD Bagian 9).
     match rank {
-        "junior_noc" => Some(PROMOTION_XP[0]),
-        "engineer_noc" => Some(PROMOTION_XP[1]),
-        "senior_noc" => Some(PROMOTION_XP[2]),
+        "junior_noc" | "junior_office" => Some(PROMOTION_XP[0]),
+        "engineer_noc" | "engineer_office" => Some(PROMOTION_XP[1]),
+        "senior_noc" | "senior_office" => Some(PROMOTION_XP[2]),
         _ => None,
     }
 }

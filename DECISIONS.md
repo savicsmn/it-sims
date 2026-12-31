@@ -202,3 +202,46 @@ Dari `SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemil
   aksi), container flex ber-anchor + panel max_width, inset aman 18px,
   tombol sentuh min_height 52, label i18n id/en, render event-driven via
   signature cache. Tanpa aset/tekstur/crate baru; FPS HP fisik belum terukur.
+
+## Milestone 6 — Jalur IT kantor lengkap
+
+- **Jabatan kantor sejajar NOC:** Junior/Engineer/Senior/Kepala IT Kantor
+  (`junior_office`..`kepala_office`), ambang XP ujian sama (3.000/9.000/
+  20.000), gaji dasar sama per tingkat, ujian promosi yang sama tanpa
+  panduan dari pool jabatan berikutnya. Pemilihan jalur di buat karakter
+  kini membuka kantor (sebelumnya "segera"); karakter kantor mulai di
+  Kantor Kecil. Shift malam hanya NOC, kantor selalu siang.
+- **Pool insiden kantor sendiri:** definisi `incidents.ron` mendapat field
+  `path` (`noc` default data lama / `office`), 35 task kantor baru (rutin
+  tiket/backup/UPS/dokumentasi/stok printer/sandbox; Junior PC/printer/AP/
+  DNS/kabel/internet lambat; Engineer switch/VLAN/IP bentrok/DHCP/channel
+  AP/server share/QoS/gateway; Senior server overload/UPS badai/lantai
+  baru/loop/kapasitas; Kepala insiden mayor/audit/anggaran/jadwal/
+  keamanan). Pool kedua jalur tidak pernah tercampur; event ter-seed
+  dipetakan ke insiden kantor. Tiket karyawan hadir sebagai teks di HUD
+  (pengirim Karyawan-XX + ruangan), tanpa NPC. Hari pertama kantor:
+  cek tiket lalu tiket DNS salah, config bebas dinilai logika yang sama.
+- **Tiga perusahaan kantor** (Kecil/Menengah/Besar, nama generik PRD
+  Bagian 20) memakai mesin pindah perusahaan yang sama: wawancara 3
+  skenario pool kantor, tawaran gaji, kompetitor, anggaran Kepala IT.
+  Tujuan beda jalur (ISP<->kantor) ditolak `WrongPath`. Topologi kantor
+  per skala sehat menurut 15 validasi: router tepi ruang server, switch
+  kecil, server DNS/file, AP plafon (channel 1/6), PC karyawan, printer
+  jaringan; tanpa OLT/ONT/splitter. ID node inti sama dengan NOC agar
+  form config/terminal/peta/dashboard yang sama bekerja.
+- **Ruang kantor 3D** ukuran sama dengan ruang NOC: dua baris meja
+  karyawan tanpa orang + monitor PC + kursi, meja printer + printer,
+  AP plafon, rak server kecil (server/UPS/switch/patch panel), router
+  kantor di titik interaksi yang sama, layar dashboard, lemari arsip.
+  Kedua ruangan dibangun sekali, visibilitas + collider ditukar mengikuti
+  jalur karakter (event-driven, tanpa spawn ulang). Tanpa aset/tekstur/
+  crate baru; model katalog yang sudah ada dipakai ulang.
+- **Save tetap versi 5** (tidak ada field baru; `path: OfficeIt` sudah
+  ada): migrasi menormalisasi jabatan/perusahaan yang tidak selaras
+  dengan jalur tanpa mengubah progres. i18n id/en paritas untuk jabatan,
+  perusahaan, tiket, dan 35 insiden kantor.
+- **Skill game-ui-ux** diterapkan: kartu jalur dalam container flex
+  ber-anchor, target sentuh min_height 64, pilihan ditandai border +
+  label teks "Dipilih" (bukan warna saja), HUD tiket event-driven via
+  signature cache yang sama, overlay stack tidak berubah. FPS HP fisik
+  belum terukur; build APK hanya di Codespace.

@@ -365,10 +365,25 @@ pub fn refresh_hud(
                 .action
                 .map(|action| locale.t(action.hint_key()))
                 .unwrap_or_default();
+            // Jalur kantor: alert adalah tiket teks karyawan (tanpa NPC).
             let vars = incident
                 .variables
                 .as_ref()
-                .map(|v| format!("{} - {} - VLAN {}", v.customer, v.subnet, v.vlan))
+                .map(|v| {
+                    if data.path == crate::save::model::CareerPath::OfficeIt {
+                        format!(
+                            "{} - {} - VLAN {}",
+                            locale.t_params(
+                                "hud.ticket_from",
+                                &[("sender", v.customer.clone()), ("room", v.tower.clone())],
+                            ),
+                            v.subnet,
+                            v.vlan
+                        )
+                    } else {
+                        format!("{} - {} - VLAN {}", v.customer, v.subnet, v.vlan)
+                    }
+                })
                 .unwrap_or_default();
             format!(
                 "{} | {} - {}\n{}\n{}\n{} - {}",

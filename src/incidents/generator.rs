@@ -160,7 +160,40 @@ const DEVICES: [&str; 8] = [
     "server-rackmount",
 ];
 
+const EMPLOYEES: [&str; 8] = [
+    "Karyawan-01",
+    "Karyawan-02",
+    "Karyawan-03",
+    "Karyawan-04",
+    "Karyawan-05",
+    "Karyawan-06",
+    "Karyawan-07",
+    "Karyawan-08",
+];
+const OFFICE_ROOMS: [&str; 4] = [
+    "Ruang Kerja 1",
+    "Ruang Kerja 2",
+    "Ruang Server",
+    "Ruang Rapat",
+];
+
 fn variables(rng: &mut Rng, company: &str) -> TaskVariables {
+    // Jalur kantor (M6): tiket dari karyawan fiktif di ruangan kantor,
+    // bukan pelanggan/tower ISP. Field struct dipakai ulang.
+    if crate::career::office::is_office_company(company) {
+        let def = company_by_id(company);
+        let vlan_base = def.map(|c| c.vlan_base).unwrap_or(110);
+        return TaskVariables {
+            subnet: format!("10.{}.{}.0/24", rng.below(200) + 10, rng.below(200) + 10),
+            vlan: vlan_base + (rng.below(4) as u16) * 100,
+            tower: rng.pick(&OFFICE_ROOMS).to_string(),
+            customer: rng.pick(&EMPLOYEES).to_string(),
+            device_id: match def {
+                Some(c) => rng.pick(c.device_ids).to_string(),
+                None => "switch-kantor".to_string(),
+            },
+        };
+    }
     // Variabel mengikuti skala perusahaan (M5): jumlah tower, VLAN dasar,
     // dan perangkat dominan berbeda per perusahaan.
     let def = company_by_id(company);
@@ -185,6 +218,63 @@ fn variables(rng: &mut Rng, company: &str) -> TaskVariables {
 /// tidak pernah bocor ke pool jabatan bawah. `None` untuk event kosong.
 pub fn event_task_id(event_key: &str, rank: &str, company: &str) -> Option<&'static str> {
     let level = super::definitions::rank_level(rank);
+    // Jalur kantor: event yang sama dipetakan ke insiden kantor sendiri.
+    if super::definitions::path_key_of_rank(rank) == "office" {
+        let candidate = match event_key {
+            "event.weather" => {
+                if level >= 2 {
+                    "office_storm_ap"
+                } else {
+                    "office_wifi_dead_zone"
+                }
+            }
+            "event.power" => {
+                if level >= 2 {
+                    "office_power_ups"
+                } else {
+                    "office_check_ups"
+                }
+            }
+            "event.ddos" => {
+                if level >= 2 {
+                    "office_server_overload"
+                } else {
+                    "office_internet_slow"
+                }
+            }
+            "event.vip" => "office_vip_ticket",
+            "event.audit" => {
+                if level >= 3 {
+                    "office_config_audit"
+                } else {
+                    "office_update_docs"
+                }
+            }
+            "event.new_route" => {
+                if level >= 2 {
+                    "office_new_floor_network"
+                } else {
+                    "office_escalation_note"
+                }
+            }
+            "event.competitor" => {
+                if level >= 3 {
+                    "office_budget_plan"
+                } else {
+                    "office_vip_ticket"
+                }
+            }
+            _ => return None,
+        };
+        return if pool_for_company(rank, company)
+            .iter()
+            .any(|d| d.id == candidate)
+        {
+            Some(candidate)
+        } else {
+            None
+        };
+    }
     let candidate = match event_key {
         "event.weather" => {
             if company == "local_isp" && level >= 2 {
@@ -254,7 +344,7 @@ fn task_counts(rank: &str, night: bool) -> (usize, usize) {
     // (rutin, insiden)
     match (rank, night) {
         (_, true) => (1, 4),
-        ("junior_noc", false) => (2, 6),
+        ("junior_noc" | "junior_office", false) => (2, 6),
         (_, false) => (2, 7),
     }
 }
@@ -287,7 +377,9 @@ pub fn generate_plan_full(
     let seed = seed_for(slot, day, company);
     let mut rng = Rng(seed);
     // Dua hari pertama selalu siang agar pemain baru belajar alurnya dulu.
-    let night = day > 2 && rng.below(5) == 0;
+    // Shift malam hanya NOC (PRD Bagian 1); kantor selalu shift siang.
+    let office = super::definitions::path_key_of_rank(rank) == "office";
+    let night = !office && day > 2 && rng.below(5) == 0;
     let weather_key = *rng.pick(&[
         "weather.clear",
         "weather.clear",
@@ -369,14 +461,25 @@ pub fn generate_plan_full(
     };
 
     let mut chosen: Vec<&IncidentDefinition> = Vec::new();
-    // Task rutin pertama selalu cek dashboard (alur shift PRD Bagian 8).
-    if let Some(first) = definition("check_dashboard") {
+    // Task rutin pertama selalu cek dashboard/tiket (alur shift Bagian 8).
+    let first_routine_id = if office {
+        "office_check_tickets"
+    } else {
+        "check_dashboard"
+    };
+    if let Some(first) = definition(first_routine_id) {
         chosen.push(first);
     }
-    // Hari pertama: insiden pertama DNS salah (fondasi M1 tetap terpakai).
+    // Hari pertama: insiden pertama DNS salah (fondasi M1 tetap terpakai;
+    // kantor memakai varian tiket PC karyawan).
+    let day1_id = if office {
+        "office_dns_wrong"
+    } else {
+        "dns_misconfig"
+    };
     let mut incident_picks: Vec<&IncidentDefinition> = Vec::new();
     if day == 1
-        && let Some(dns) = definition("dns_misconfig")
+        && let Some(dns) = definition(day1_id)
     {
         incident_picks.push(dns);
     }
@@ -402,7 +505,7 @@ pub fn generate_plan_full(
     incident_picks.sort_by_key(|d| d.priority);
     // Hari pertama DNS tetap insiden pertama walau prioritasnya sedang.
     if day == 1
-        && let Some(pos) = incident_picks.iter().position(|d| d.id == "dns_misconfig")
+        && let Some(pos) = incident_picks.iter().position(|d| d.id == day1_id)
     {
         let dns = incident_picks.remove(pos);
         incident_picks.insert(0, dns);
@@ -426,7 +529,7 @@ pub fn generate_plan_full(
     let mut extra_routines: Vec<&IncidentDefinition> = routines
         .iter()
         .copied()
-        .filter(|d| d.id != "check_dashboard")
+        .filter(|d| d.id != first_routine_id)
         .collect();
     let mut insert_at = 3usize;
     while chosen.iter().filter(|d| d.is_routine()).count() < routine_count

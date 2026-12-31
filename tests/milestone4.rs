@@ -269,8 +269,8 @@ fn exam_pass_promotes_and_fail_punishes_with_cooldown() {
 fn senior_and_kepala_pools_open_by_rank() {
     assert_eq!(
         definitions().len(),
-        50,
-        "32 lama + 7 senior + 5 kepala + 6 eksklusif perusahaan M5"
+        85,
+        "50 pool NOC M5 + 35 pool kantor M6"
     );
     let senior_ids = [
         "backbone_failover",
@@ -323,7 +323,11 @@ fn senior_and_kepala_pools_open_by_rank() {
     );
     assert!(senior.iter().all(|d| d.min_rank != "kepala_noc"));
     let kepala = pool_for_rank("kepala_noc");
-    assert_eq!(kepala.len(), definitions().len());
+    assert_eq!(
+        kepala.len(),
+        definitions().iter().filter(|d| d.path == "noc").count(),
+        "pool Kepala NOC = seluruh pool NOC, tanpa kantor"
+    );
     assert!(
         kepala_ids
             .iter()

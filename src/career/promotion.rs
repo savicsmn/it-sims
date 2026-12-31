@@ -8,6 +8,9 @@ use super::xp::next_promotion_xp;
 /// Urutan jabatan NOC dari terendah ke tertinggi.
 pub const RANKS: [&str; 4] = ["junior_noc", "engineer_noc", "senior_noc", "kepala_noc"];
 
+/// Urutan jabatan IT kantor (M6), sejajar NOC.
+pub use super::office::OFFICE_RANKS;
+
 /// Jabatan berikutnya; `None` untuk Kepala NOC (tertinggi) atau jabatan
 /// yang tidak dikenal.
 pub fn next_rank(rank: &str) -> Option<&'static str> {
@@ -15,6 +18,9 @@ pub fn next_rank(rank: &str) -> Option<&'static str> {
         "junior_noc" => Some("engineer_noc"),
         "engineer_noc" => Some("senior_noc"),
         "senior_noc" => Some("kepala_noc"),
+        "junior_office" => Some("engineer_office"),
+        "engineer_office" => Some("senior_office"),
+        "senior_office" => Some("kepala_office"),
         _ => None,
     }
 }
@@ -22,7 +28,12 @@ pub fn next_rank(rank: &str) -> Option<&'static str> {
 /// Tingkat jabatan 0..=3 untuk membandingkan kunci jabatan.
 /// Jabatan tidak dikenal diperlakukan sebagai Junior.
 pub fn rank_level(rank: &str) -> u32 {
-    RANKS.iter().position(|r| *r == rank).unwrap_or(0) as u32
+    RANKS
+        .iter()
+        .chain(OFFICE_RANKS.iter())
+        .position(|r| *r == rank)
+        .map(|pos| (pos % 4) as u32)
+        .unwrap_or(0)
 }
 
 /// True bila XP sudah mencapai ambang ujian promosi berikutnya.

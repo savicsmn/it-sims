@@ -25,6 +25,8 @@ pub struct NewCharacter {
     pub slot: usize,
     pub name: String,
     pub lang: Lang,
+    /// Jalur karier terpilih (M6): NOC atau IT kantor.
+    pub path: CareerPath,
 }
 
 impl Default for NewCharacter {
@@ -33,6 +35,7 @@ impl Default for NewCharacter {
             slot: 1,
             name: "Raka".to_string(),
             lang: Lang::Id,
+            path: CareerPath::Noc,
         }
     }
 }
@@ -54,6 +57,14 @@ pub struct NewCharacterError(pub bool);
 /// Penanda teks nama di layar buat karakter.
 #[derive(Component)]
 pub struct CharNameText;
+
+/// Kartu pilihan jalur karier; true = IT kantor (M6).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PathCard(pub bool);
+
+/// Label "Dipilih" pada kartu jalur aktif (bukan warna saja).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PathSelectedLabel(pub bool);
 
 /// Penanda teks error nama.
 #[derive(Component)]
@@ -441,67 +452,59 @@ pub fn spawn_character_create(mut commands: Commands) {
                 ));
             });
 
-            // Jalur karier: NOC aktif, Kantor segera.
+            // Jalur karier (M6): dua kartu tombol dalam container flex,
+            // target sentuh besar, pilihan ditandai border + label teks.
             root.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 column_gap: px(8),
                 ..default()
             })
             .with_children(|row| {
-                row.spawn((
-                    Node {
-                        width: px(330),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(2),
-                        padding: UiRect::all(px(10)),
-                        border: UiRect::all(px(2)),
-                        border_radius: BorderRadius::all(px(8)),
-                        ..default()
-                    },
-                    BackgroundColor(theme::PANEL),
-                    BorderColor::all(theme::ACCENT),
-                    children![
-                        (
+                for (office, title_key, desc_key) in [
+                    (false, "create.path.noc.title", "create.path.noc.desc"),
+                    (true, "create.path.office.title", "create.path.office.desc"),
+                ] {
+                    row.spawn((
+                        Button,
+                        bevy::picking::hover::Hovered::default(),
+                        theme::UiButton {
+                            action: UiAction::CharSelectPath(office),
+                        },
+                        PathCard(office),
+                        Node {
+                            width: px(300),
+                            min_height: px(64),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(2),
+                            padding: UiRect::all(px(10)),
+                            border: UiRect::all(px(2)),
+                            border_radius: BorderRadius::all(px(8)),
+                            ..default()
+                        },
+                        BackgroundColor(theme::PANEL),
+                        BorderColor::all(theme::BUTTON_BORDER),
+                    ))
+                    .with_children(|card| {
+                        card.spawn((
                             Text::new(""),
-                            I18nText::new("create.path.noc.title"),
+                            I18nText::new(title_key),
                             theme::font(17.0),
-                            TextColor(theme::TEXT)
-                        ),
-                        (
+                            TextColor(theme::TEXT),
+                        ));
+                        card.spawn((
                             Text::new(""),
-                            I18nText::new("create.path.noc.desc"),
+                            I18nText::new(desc_key),
                             theme::font(11.0),
-                            TextColor(theme::TEXT_DIM)
-                        ),
-                    ],
-                ));
-                row.spawn((
-                    Node {
-                        width: px(250),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(2),
-                        padding: UiRect::all(px(10)),
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(8)),
-                        ..default()
-                    },
-                    BackgroundColor(theme::PANEL),
-                    BorderColor::all(theme::BUTTON_BORDER),
-                    children![
-                        (
+                            TextColor(theme::TEXT_DIM),
+                        ));
+                        card.spawn((
                             Text::new(""),
-                            I18nText::new("create.path.office.title"),
-                            theme::font(15.0),
-                            TextColor(theme::TEXT_DIM)
-                        ),
-                        (
-                            Text::new(""),
-                            I18nText::new("create.path.office.soon"),
+                            PathSelectedLabel(office),
                             theme::font(11.0),
-                            TextColor(theme::ACCENT_WARM)
-                        ),
-                    ],
-                ));
+                            TextColor(theme::ACCENT),
+                        ));
+                    });
+                }
             });
 
             root.spawn(Node {
@@ -706,7 +709,7 @@ fn spawn_settings_row(
 }
 
 /// Sistem: perbarui semua label nilai dinamis (pengaturan, jeda, buat karakter).
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn refresh_value_labels(
     locale: Res<Locale>,
     settings: Res<Settings>,
@@ -722,6 +725,8 @@ pub fn refresh_value_labels(
         ),
     >,
     error: Res<NewCharacterError>,
+    mut path_cards: Query<(&PathCard, &mut BorderColor)>,
+    mut path_labels: Query<(&PathSelectedLabel, &mut Text), Without<ValueLabel>>,
 ) {
     for (kind, mut text) in &mut values {
         let next = value_label_text(&locale, &settings, *kind);
@@ -734,6 +739,27 @@ pub fn refresh_value_labels(
             "_".to_string()
         } else {
             new_char.name.clone()
+        };
+        if text.as_str() != next {
+            **text = next;
+        }
+    }
+    // Kartu jalur aktif: border aksen + label teks (game-ui-ux: jangan
+    // mengandalkan warna saja sebagai penanda).
+    for (card, mut border) in &mut path_cards {
+        let selected = (new_char.path == CareerPath::OfficeIt) == card.0;
+        *border = BorderColor::all(if selected {
+            theme::ACCENT
+        } else {
+            theme::BUTTON_BORDER
+        });
+    }
+    for (label, mut text) in &mut path_labels {
+        let selected = (new_char.path == CareerPath::OfficeIt) == label.0;
+        let next = if selected {
+            locale.t("create.path.selected")
+        } else {
+            String::new()
         };
         if text.as_str() != next {
             **text = next;
@@ -816,6 +842,7 @@ pub fn handle_menu_actions(
                 | UiAction::CharClear
                 | UiAction::CharRandom
                 | UiAction::CharToggleLang
+                | UiAction::CharSelectPath(_)
                 | UiAction::CharConfirm
                 | UiAction::SettingsLang
                 | UiAction::SettingsGraphics
@@ -876,6 +903,7 @@ pub fn handle_menu_actions(
                         new_char.slot = slot;
                         new_char.name = "Raka".to_string();
                         new_char.lang = settings.lang;
+                        new_char.path = CareerPath::Noc;
                         new_error.0 = false;
                         next_state.set(GameState::CharacterCreate);
                     }
@@ -921,6 +949,15 @@ pub fn handle_menu_actions(
                     persist_settings(&settings, &dir);
                 }
             }
+            UiAction::CharSelectPath(office) => {
+                if current == GameState::CharacterCreate {
+                    new_char.path = if office {
+                        CareerPath::OfficeIt
+                    } else {
+                        CareerPath::Noc
+                    };
+                }
+            }
             UiAction::CharConfirm => {
                 if current != GameState::CharacterCreate {
                     continue;
@@ -930,7 +967,7 @@ pub fn handle_menu_actions(
                     new_error.0 = true;
                     continue;
                 }
-                let data = SaveData::new_character(&name, CareerPath::Noc, new_char.lang);
+                let data = SaveData::new_character(&name, new_char.path, new_char.lang);
                 active.set(new_char.slot, data);
                 settings.lang = new_char.lang;
                 locale.set_lang(new_char.lang);

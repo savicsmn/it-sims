@@ -154,7 +154,11 @@ fn spawn_briefing(mut commands: Commands, locale: Res<Locale>, active: Res<Activ
             ));
             panel.spawn((
                 Text::new(""),
-                I18nText::new("briefing.target_body"),
+                I18nText::new(if data.path == crate::save::model::CareerPath::OfficeIt {
+                    "briefing.target_body_office"
+                } else {
+                    "briefing.target_body"
+                }),
                 theme::font(15.0),
                 TextColor(theme::TEXT),
             ));
@@ -165,7 +169,11 @@ fn spawn_briefing(mut commands: Commands, locale: Res<Locale>, active: Res<Activ
             ));
             panel.spawn((
                 Text::new(""),
-                I18nText::new("briefing.incident_pending"),
+                I18nText::new(if data.path == crate::save::model::CareerPath::OfficeIt {
+                    "briefing.incident_pending_office"
+                } else {
+                    "briefing.incident_pending"
+                }),
                 theme::font(13.0),
                 TextColor(theme::TEXT_DIM),
             ));
