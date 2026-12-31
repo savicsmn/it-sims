@@ -20,3 +20,12 @@ ini diisi hasil pengecekan dan disetujui pemilik.
 
 Catatan: dokumen ini hanya placeholder Milestone 0; pengecekan dan persetujuan adalah
 keputusan pemilik, bukan AI.
+
+## Pembaruan Milestone 7
+
+- Layar Tentang/Kredit di game menyebut status pra-rilis dan bahwa nama
+  serta merek plesetan belum disetujui untuk rilis publik.
+- Checklist rilis (`docs/checklist-rilis.md`) menjadikan persetujuan
+  pemilik atas nama/merek sebagai gerbang wajib sebelum publikasi.
+- Status pengecekan tetap **BELUM DICEK / BELUM DISETUJUI PEMILIK**;
+  M7 tidak melakukan pengecekan merek dan tidak merilis v1.0.

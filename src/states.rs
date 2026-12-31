@@ -15,6 +15,7 @@ pub enum GameState {
     Sandbox,
     Glossary,
     Settings,
+    About,
     PromotionExam,
     CompanyTransfer,
     Fired,

@@ -33,7 +33,7 @@ fn label_button(action: UiAction, kind: ValueLabel, width: f32) -> impl Bundle {
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(theme::RADIUS)),
             ..default()
         },
         BackgroundColor(theme::BUTTON_BG),
@@ -62,11 +62,7 @@ fn phase_root(opaque: bool) -> impl Bundle {
             padding: UiRect::all(px(16)),
             ..default()
         },
-        BackgroundColor(if opaque {
-            theme::BG
-        } else {
-            Color::srgba(0.02, 0.03, 0.04, 0.86)
-        }),
+        BackgroundColor(if opaque { theme::BG } else { theme::OVERLAY }),
         PhaseUi,
     )
 }
@@ -114,6 +110,7 @@ fn spawn_briefing(mut commands: Commands, locale: Res<Locale>, active: Res<Activ
         &[("rank", locale.t(&format!("rank.{}", data.rank)))],
     );
     commands.spawn(phase_root(true)).with_children(|root| {
+        theme::spawn_grid_backdrop(root);
         root.spawn((
             Text::new(""),
             I18nText::new("briefing.title"),
@@ -138,7 +135,7 @@ fn spawn_briefing(mut commands: Commands, locale: Res<Locale>, active: Res<Activ
                 row_gap: px(4),
                 padding: UiRect::all(px(14)),
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(8)),
+                border_radius: BorderRadius::all(px(theme::RADIUS)),
                 margin: UiRect::vertical(px(6)),
                 ..default()
             },
@@ -206,7 +203,11 @@ fn spawn_pause(mut commands: Commands) {
             theme::font(32.0),
             TextColor(theme::TEXT),
         ));
-        root.spawn(theme::button_i18n(UiAction::Resume, "pause.resume", 300.0));
+        root.spawn(theme::button_primary(
+            UiAction::Resume,
+            "pause.resume",
+            300.0,
+        ));
         root.spawn(theme::button_i18n(UiAction::PauseSave, "pause.save", 300.0));
         root.spawn(label_button(
             UiAction::PauseLang,
@@ -286,6 +287,7 @@ fn spawn_recap(
     };
     let mentor = locale.t(recap.mentor_key());
     commands.spawn(phase_root(true)).with_children(|root| {
+        theme::spawn_grid_backdrop(root);
         root.spawn((
             Text::new(""),
             I18nText::new("recap.title"),
@@ -300,7 +302,7 @@ fn spawn_recap(
                 row_gap: px(6),
                 padding: UiRect::all(px(16)),
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(8)),
+                border_radius: BorderRadius::all(px(theme::RADIUS)),
                 ..default()
             },
             BackgroundColor(theme::PANEL),
@@ -378,7 +380,7 @@ fn spawn_recap(
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(8)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
                         ..default()
                     },
                     BackgroundColor(theme::BUTTON_BG),
@@ -432,7 +434,7 @@ fn spawn_recap(
             ..default()
         })
         .with_children(|row| {
-            row.spawn(theme::button_i18n(
+            row.spawn(theme::button_primary(
                 UiAction::NextDay,
                 "recap.next_day",
                 220.0,
@@ -449,6 +451,7 @@ fn spawn_recap(
 
 fn spawn_fired(mut commands: Commands) {
     commands.spawn(phase_root(true)).with_children(|root| {
+        theme::spawn_grid_backdrop(root);
         root.spawn((
             Text::new(""),
             I18nText::new("fired.title"),
@@ -495,12 +498,10 @@ pub fn handle_phase_actions(
     mut plan: ResMut<DailyPlan>,
     mut tally: ResMut<ShiftTally>,
 ) {
+    let in_shift = *state.get() == GameState::Shift;
     let actions = pending.take_where(|action| {
-        matches!(
-            action,
-            UiAction::GoMainMenu
-                | UiAction::ShiftStart
-                | UiAction::ShiftPause
+        (in_shift && matches!(action, UiAction::GoMainMenu))
+            || matches!(action, |UiAction::ShiftStart| UiAction::ShiftPause
                 | UiAction::Resume
                 | UiAction::PauseSave
                 | UiAction::PauseTutorial
@@ -511,8 +512,7 @@ pub fn handle_phase_actions(
                 | UiAction::CloseOverlay
                 | UiAction::BuyTool(_)
                 | UiAction::FiredRetry
-                | UiAction::FiredMenu
-        )
+                | UiAction::FiredMenu)
     });
     if actions.is_empty() {
         return;

@@ -115,91 +115,153 @@ fn label_bundle(kind: ValueLabel) -> impl Bundle {
 
 const KEY_ROWS: [&str; 3] = ["ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ"];
 
-/// Layar utama.
+/// Homepage: console NOC flat. Kiri identitas + fitur, kanan panel menu.
+/// Latar polos + grid tipis node UI; tanpa gambar generate/glow/kaca.
 pub fn spawn_main_menu(mut commands: Commands) {
     commands
-        .spawn((
-            Node {
-                width: percent(100),
-                height: percent(100),
-                position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(10),
-                padding: UiRect::all(px(20)),
-                ..default()
-            },
-            BackgroundColor(theme::BG),
-            ScreenUi,
-        ))
+        .spawn((theme::screen_root(), BackgroundColor(theme::BG), ScreenUi))
         .with_children(|root| {
-            root.spawn((
-                Text::new(""),
-                I18nText::new("menu.hero.kicker"),
-                theme::font(14.0),
-                TextColor(theme::ACCENT),
-            ));
-            root.spawn((
-                Text::new(""),
-                I18nText::new("app.title"),
-                theme::font(52.0),
-                TextColor(theme::TEXT),
-            ));
-            root.spawn((
-                Text::new(""),
-                I18nText::new("app.tagline"),
-                theme::font(15.0),
-                TextColor(theme::TEXT_DIM),
-            ));
+            theme::spawn_grid_backdrop(root);
+            theme::spawn_console_header(root, "menu.hero.kicker", "menu.hero.status");
             root.spawn(Node {
-                height: px(8),
+                width: percent(100),
+                max_width: px(1020),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Stretch,
+                column_gap: px(theme::SPACE_LG),
+                flex_grow: 1.0,
                 ..default()
+            })
+            .with_children(|cols| {
+                // Kolom kiri: judul + ringkasan fitur ber-LED.
+                cols.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::Center,
+                        row_gap: px(theme::SPACE_MD),
+                        padding: UiRect::all(px(theme::SPACE_XL)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::PANEL),
+                    BorderColor::all(theme::BUTTON_BORDER),
+                ))
+                .with_children(|left| {
+                    left.spawn(theme::i18n_label("app.title", 64.0, theme::TEXT));
+                    left.spawn(theme::i18n_label("app.tagline", 16.0, theme::ACCENT));
+                    left.spawn(theme::i18n_label("menu.hero.line1", 22.0, theme::TEXT));
+                    left.spawn(theme::i18n_label("menu.hero.line2", 15.0, theme::TEXT_DIM));
+                    left.spawn(Node {
+                        height: px(theme::SPACE_SM),
+                        ..default()
+                    });
+                    theme::spawn_status_row(
+                        left,
+                        theme::OK,
+                        "menu.feature.monitor",
+                        15.0,
+                        theme::TEXT,
+                    );
+                    theme::spawn_status_row(
+                        left,
+                        theme::ACCENT,
+                        "menu.feature.diagnose",
+                        15.0,
+                        theme::TEXT,
+                    );
+                    theme::spawn_status_row(
+                        left,
+                        theme::ACCENT_WARM,
+                        "menu.feature.config",
+                        15.0,
+                        theme::TEXT,
+                    );
+                    theme::spawn_status_row(
+                        left,
+                        theme::OK,
+                        "menu.feature.career",
+                        15.0,
+                        theme::TEXT,
+                    );
+                });
+                // Kolom kanan: panel menu, aksi utama paling menonjol.
+                cols.spawn((
+                    Node {
+                        width: px(340),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::Center,
+                        row_gap: px(theme::SPACE_MD),
+                        padding: UiRect::all(px(theme::SPACE_LG)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::PANEL),
+                    BorderColor::all(theme::BUTTON_BORDER),
+                ))
+                .with_children(|right| {
+                    right.spawn(theme::i18n_label("menu.panel.title", 14.0, theme::TEXT_DIM));
+                    right.spawn(theme::button_primary(
+                        UiAction::GoSlotSelect,
+                        "menu.play",
+                        304.0,
+                    ));
+                    right.spawn(theme::button_i18n(
+                        UiAction::GoSettings,
+                        "menu.settings",
+                        304.0,
+                    ));
+                    right.spawn(theme::button_i18n(UiAction::GoAbout, "menu.about", 304.0));
+                    right.spawn(theme::button_i18n(UiAction::QuitApp, "menu.quit", 304.0));
+                    right.spawn(Node {
+                        height: px(theme::SPACE_XS),
+                        ..default()
+                    });
+                    theme::spawn_status_row(
+                        right,
+                        theme::OK,
+                        "menu.hero.status",
+                        13.0,
+                        theme::TEXT_DIM,
+                    );
+                });
             });
+            root.spawn(theme::i18n_label("menu.footer", 13.0, theme::TEXT_DIM));
+        });
+}
+
+/// Layar Tentang / kredit aset (M7, pra-rilis; bukan rilis v1.0).
+pub fn spawn_about(mut commands: Commands) {
+    commands
+        .spawn((theme::screen_root(), BackgroundColor(theme::BG), ScreenUi))
+        .with_children(|root| {
+            theme::spawn_grid_backdrop(root);
+            theme::spawn_console_header(root, "about.title", "about.version");
             root.spawn((
-                Text::new(""),
-                I18nText::new("menu.hero.line1"),
-                theme::font(20.0),
-                TextColor(theme::TEXT),
-            ));
-            root.spawn((
-                Text::new(""),
-                I18nText::new("menu.hero.line2"),
-                theme::font(16.0),
-                TextColor(theme::TEXT_DIM),
-            ));
-            root.spawn((
-                Text::new(""),
-                I18nText::new("menu.hero.status"),
-                theme::font(13.0),
-                TextColor(theme::ACCENT_WARM),
-            ));
-            root.spawn(Node {
-                height: px(10),
-                ..default()
+                theme::panel_node(860.0),
+                BackgroundColor(theme::PANEL),
+                BorderColor::all(theme::BUTTON_BORDER),
+            ))
+            .with_children(|panel| {
+                panel.spawn(theme::i18n_label("about.version", 15.0, theme::ACCENT_WARM));
+                panel.spawn(theme::i18n_label("about.body", 16.0, theme::TEXT));
+                panel.spawn(theme::i18n_label(
+                    "about.credits.title",
+                    17.0,
+                    theme::ACCENT,
+                ));
+                panel.spawn(theme::i18n_label("about.credits.body", 15.0, theme::TEXT));
+                panel.spawn(theme::i18n_label("about.tech.title", 17.0, theme::ACCENT));
+                panel.spawn(theme::i18n_label("about.tech.body", 15.0, theme::TEXT));
+                panel.spawn(theme::i18n_label("about.trademark", 14.0, theme::TEXT_DIM));
             });
-            root.spawn(theme::button_i18n(
-                UiAction::GoSlotSelect,
-                "menu.play",
-                320.0,
-            ));
-            root.spawn(theme::button_i18n(
-                UiAction::GoSettings,
-                "menu.settings",
-                320.0,
-            ));
-            root.spawn(theme::button_i18n(UiAction::QuitApp, "menu.quit", 320.0));
-            root.spawn(Node {
-                height: px(6),
-                ..default()
-            });
-            root.spawn((
-                Text::new(""),
-                I18nText::new("menu.footer"),
-                theme::font(12.0),
-                TextColor(theme::TEXT_DIM),
+            root.spawn(theme::button_primary(
+                UiAction::GoMainMenu,
+                "common.back",
+                240.0,
             ));
         });
 }
@@ -225,6 +287,8 @@ pub fn spawn_slot_select(mut commands: Commands, dir: Res<DataDir>, locale: Res<
             ScreenUi,
         ))
         .with_children(|root| {
+            theme::spawn_grid_backdrop(root);
+            theme::spawn_console_header(root, "slot.title", "menu.hero.status");
             root.spawn((
                 Text::new(""),
                 I18nText::new("slot.title"),
@@ -289,7 +353,7 @@ pub fn spawn_slot_select(mut commands: Commands, dir: Res<DataDir>, locale: Res<
                         column_gap: px(12),
                         padding: UiRect::axes(px(14), px(6)),
                         border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(8)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
                         ..default()
                     },
                     BackgroundColor(theme::PANEL),
@@ -342,6 +406,8 @@ pub fn spawn_character_create(mut commands: Commands) {
             ScreenUi,
         ))
         .with_children(|root| {
+            theme::spawn_grid_backdrop(root);
+            theme::spawn_console_header(root, "create.title", "menu.hero.status");
             root.spawn((
                 Text::new(""),
                 I18nText::new("create.title"),
@@ -363,7 +429,7 @@ pub fn spawn_character_create(mut commands: Commands) {
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::all(px(8)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     ..default()
                 },
                 BackgroundColor(theme::PANEL_LIGHT),
@@ -386,7 +452,7 @@ pub fn spawn_character_create(mut commands: Commands) {
             root.spawn((
                 Text::new(""),
                 I18nText::new("create.keyboard_hint"),
-                theme::font(11.0),
+                theme::font(12.0),
                 TextColor(theme::TEXT_DIM),
             ));
 
@@ -410,7 +476,7 @@ pub fn spawn_character_create(mut commands: Commands) {
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(6)),
+                                border_radius: BorderRadius::all(px(theme::RADIUS)),
                                 ..default()
                             },
                             BackgroundColor(theme::BUTTON_BG),
@@ -478,7 +544,7 @@ pub fn spawn_character_create(mut commands: Commands) {
                             row_gap: px(2),
                             padding: UiRect::all(px(10)),
                             border: UiRect::all(px(2)),
-                            border_radius: BorderRadius::all(px(8)),
+                            border_radius: BorderRadius::all(px(theme::RADIUS)),
                             ..default()
                         },
                         BackgroundColor(theme::PANEL),
@@ -494,13 +560,13 @@ pub fn spawn_character_create(mut commands: Commands) {
                         card.spawn((
                             Text::new(""),
                             I18nText::new(desc_key),
-                            theme::font(11.0),
+                            theme::font(12.0),
                             TextColor(theme::TEXT_DIM),
                         ));
                         card.spawn((
                             Text::new(""),
                             PathSelectedLabel(office),
-                            theme::font(11.0),
+                            theme::font(12.0),
                             TextColor(theme::ACCENT),
                         ));
                     });
@@ -527,7 +593,7 @@ pub fn spawn_character_create(mut commands: Commands) {
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(8)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
                         ..default()
                     },
                     BackgroundColor(theme::BUTTON_BG),
@@ -536,7 +602,7 @@ pub fn spawn_character_create(mut commands: Commands) {
                 .with_children(|b| {
                     b.spawn(label_bundle(ValueLabel::Language));
                 });
-                row.spawn(theme::button_i18n(
+                row.spawn(theme::button_primary(
                     UiAction::CharConfirm,
                     "create.confirm",
                     190.0,
@@ -571,6 +637,8 @@ pub fn spawn_settings(mut commands: Commands) {
             ScreenUi,
         ))
         .with_children(|root| {
+            theme::spawn_grid_backdrop(root);
+            theme::spawn_console_header(root, "settings.title", "menu.hero.status");
             root.spawn((
                 Text::new(""),
                 I18nText::new("settings.title"),
@@ -625,7 +693,17 @@ pub fn spawn_settings(mut commands: Commands) {
                 ValueLabel::Auto,
                 &[(UiAction::SettingsAutoToggle, None)],
             );
-            root.spawn(theme::button_i18n(
+            root.spawn(theme::i18n_label(
+                "settings.graphics_note",
+                13.0,
+                theme::TEXT_DIM,
+            ));
+            root.spawn(theme::i18n_label(
+                "settings.auto_note",
+                13.0,
+                theme::TEXT_DIM,
+            ));
+            root.spawn(theme::button_primary(
                 UiAction::SettingsBack,
                 "settings.back",
                 220.0,
@@ -652,7 +730,7 @@ fn spawn_settings_row(
                 column_gap: px(10),
                 padding: UiRect::axes(px(12), px(4)),
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(8)),
+                border_radius: BorderRadius::all(px(theme::RADIUS)),
                 ..default()
             },
             BackgroundColor(theme::PANEL),
@@ -689,7 +767,7 @@ fn spawn_settings_row(
                                         justify_content: JustifyContent::Center,
                                         align_items: AlignItems::Center,
                                         border: UiRect::all(px(1)),
-                                        border_radius: BorderRadius::all(px(8)),
+                                        border_radius: BorderRadius::all(px(theme::RADIUS)),
                                         ..default()
                                     },
                                     BackgroundColor(theme::BUTTON_BG),
@@ -714,19 +792,41 @@ pub fn refresh_value_labels(
     locale: Res<Locale>,
     settings: Res<Settings>,
     new_char: Res<NewCharacter>,
-    mut values: Query<(&ValueLabel, &mut Text), (Without<CharNameText>, Without<CharErrorText>)>,
-    mut char_name: Query<&mut Text, (With<CharNameText>, Without<ValueLabel>)>,
+    mut values: Query<
+        (&ValueLabel, &mut Text),
+        (
+            Without<CharNameText>,
+            Without<CharErrorText>,
+            Without<PathSelectedLabel>,
+        ),
+    >,
+    mut char_name: Query<
+        &mut Text,
+        (
+            With<CharNameText>,
+            Without<ValueLabel>,
+            Without<PathSelectedLabel>,
+        ),
+    >,
     mut char_error: Query<
         &mut Text,
         (
             With<CharErrorText>,
             Without<ValueLabel>,
             Without<CharNameText>,
+            Without<PathSelectedLabel>,
         ),
     >,
     error: Res<NewCharacterError>,
     mut path_cards: Query<(&PathCard, &mut BorderColor)>,
-    mut path_labels: Query<(&PathSelectedLabel, &mut Text), Without<ValueLabel>>,
+    mut path_labels: Query<
+        (&PathSelectedLabel, &mut Text),
+        (
+            Without<ValueLabel>,
+            Without<CharNameText>,
+            Without<CharErrorText>,
+        ),
+    >,
 ) {
     for (kind, mut text) in &mut values {
         let next = value_label_text(&locale, &settings, *kind);
@@ -834,6 +934,8 @@ pub fn handle_menu_actions(
             action,
             UiAction::GoSlotSelect
                 | UiAction::GoSettings
+                | UiAction::GoAbout
+                | UiAction::GoMainMenu
                 | UiAction::QuitApp
                 | UiAction::SlotChosen(_)
                 | UiAction::BackToSlotSelect
@@ -872,6 +974,19 @@ pub fn handle_menu_actions(
                 if current == GameState::MainMenu {
                     settings_return.0 = GameState::MainMenu;
                     next_state.set(GameState::Settings);
+                }
+            }
+            UiAction::GoAbout => {
+                if current == GameState::MainMenu {
+                    next_state.set(GameState::About);
+                }
+            }
+            UiAction::GoMainMenu => {
+                if matches!(
+                    current,
+                    GameState::SlotSelect | GameState::About | GameState::CharacterCreate
+                ) {
+                    next_state.set(GameState::MainMenu);
                 }
             }
             UiAction::QuitApp => {

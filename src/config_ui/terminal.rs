@@ -482,7 +482,7 @@ pub fn spawn_terminal_ui(commands: &mut Commands, locale: &Locale, term: &Termin
                 padding: UiRect::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.01, 0.02, 0.84)),
+            BackgroundColor(theme::OVERLAY),
             ModalUi,
         ))
         .id();
@@ -498,7 +498,7 @@ pub fn spawn_terminal_ui(commands: &mut Commands, locale: &Locale, term: &Termin
                     row_gap: px(8),
                     padding: UiRect::all(px(14)),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(10)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     ..default()
                 },
                 BackgroundColor(theme::PANEL),
@@ -514,6 +514,7 @@ pub fn spawn_terminal_ui(commands: &mut Commands, locale: &Locale, term: &Termin
                         ..default()
                     })
                     .with_children(|header| {
+                        header.spawn(theme::led_dot(theme::ACCENT));
                         header.spawn((
                             Text::new(locale.t("terminal.title")),
                             theme::font(20.0),
@@ -593,11 +594,11 @@ pub fn spawn_terminal_ui(commands: &mut Commands, locale: &Locale, term: &Termin
                             width: percent(100),
                             padding: UiRect::all(px(10)),
                             border: UiRect::all(px(1)),
-                            border_radius: BorderRadius::all(px(8)),
+                            border_radius: BorderRadius::all(px(theme::RADIUS)),
                             overflow: Overflow::clip(),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.03, 0.05, 0.07)),
+                        BackgroundColor(theme::BG),
                         BorderColor::all(theme::BUTTON_BORDER),
                     ))
                     .with_children(|screen| {

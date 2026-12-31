@@ -89,13 +89,25 @@ pub fn spawn_hud(mut commands: Commands) {
                     row_gap: px(2),
                     padding: UiRect::all(px(10)),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(8)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     ..default()
                 },
                 BackgroundColor(mix(theme::PANEL, 0.82)),
                 BorderColor::all(theme::BUTTON_BORDER),
             ))
             .with_children(|panel| {
+                panel
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        column_gap: px(theme::SPACE_SM),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|leds| {
+                        leds.spawn(theme::led_dot(theme::OK));
+                        leds.spawn(theme::led_dot(theme::ACCENT));
+                        leds.spawn(theme::led_dot(theme::ACCENT_WARM));
+                    });
                 panel.spawn((
                     Text::new(""),
                     HudField::Day,
@@ -211,7 +223,7 @@ pub fn spawn_hud(mut commands: Commands) {
                     bottom: px(30),
                     ..default()
                 },
-                children![theme::button_i18n(
+                children![theme::button_primary(
                     UiAction::Interact,
                     "hud.interact",
                     150.0
@@ -230,8 +242,8 @@ pub fn spawn_hud(mut commands: Commands) {
                     border: UiRect::all(px(2)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.1, 0.16, 0.2, 0.35)),
-                BorderColor::all(Color::srgba(0.5, 0.7, 0.8, 0.35)),
+                BackgroundColor(theme::OVERLAY),
+                BorderColor::all(theme::BUTTON_BORDER),
                 JoystickBase,
             ));
             root.spawn((
@@ -244,7 +256,7 @@ pub fn spawn_hud(mut commands: Commands) {
                     border_radius: BorderRadius::all(px(28)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.35, 0.85, 0.8, 0.55)),
+                BackgroundColor(theme::PRIMARY_BG),
                 JoystickKnob,
             ));
         });

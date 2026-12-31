@@ -262,6 +262,11 @@ fn setup_world(
             ..default()
         },
         RenderTarget::Image(target_handle.into()),
+        // FXAA preset Sedang (M7); diaktifkan/dimatikan SettingsPlugin.
+        bevy::anti_alias::fxaa::Fxaa {
+            enabled: settings.graphics.fxaa_enabled(),
+            ..default()
+        },
         PlayerRenderCamera,
         Transform::from_translation(noc_room::PLAYER_START).looking_to(Vec3::NEG_Z, Vec3::Y),
         Player {

@@ -98,6 +98,7 @@ pub fn build_app() -> App {
         .add_plugins(UiPlugin)
         .add_plugins(DialogsPlugin)
         .add_plugins(config_ui::ConfigUiPlugin)
+        .add_plugins(audio::AudioPlugin)
         .init_state::<GameState>()
         .init_state::<states::ShiftPhase>()
         .init_resource::<states::ActiveOverlay>();

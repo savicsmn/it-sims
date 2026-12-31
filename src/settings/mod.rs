@@ -1,9 +1,10 @@
 //! Pengaturan preset grafik, bahasa, sensitivitas, dan volume.
 //!
-//! Preset grafik mengatur bayangan, MSAA, jumlah lampu, dan resolusi render
-//! (preset Rendah 0.75x sesuai SPESIFIKASI-AI.md Bagian 14). Auto-downgrade
-//! berbasis FPS tetap dikerjakan di Milestone 7.
+//! Preset grafik final (M7) mengatur bayangan, anti-alias, jumlah lampu,
+//! dan resolusi render (Rendah 0.75x, Bagian 14) plus auto-turun berbasis
+//! FPS berkelanjutan: hanya menurunkan, tidak pernah menaikkan sendiri.
 
+use bevy::anti_alias::fxaa::Fxaa;
 use bevy::audio::{GlobalVolume, Volume};
 use bevy::camera::{ClearColorConfig, RenderTarget};
 use bevy::light::{CascadeShadowConfig, DirectionalLightShadowMap, PointLightShadowMap};
@@ -33,6 +34,20 @@ impl GraphicsPreset {
         }
     }
 
+    /// Preset satu tingkat lebih ringan; `None` bila sudah Rendah.
+    pub const fn lowered(self) -> Option<Self> {
+        match self {
+            Self::High => Some(Self::Medium),
+            Self::Medium => Some(Self::Low),
+            Self::Low => None,
+        }
+    }
+
+    /// FXAA hanya preset Sedang (Rendah tanpa AA, Tinggi MSAA 4x).
+    pub const fn fxaa_enabled(self) -> bool {
+        matches!(self, Self::Medium)
+    }
+
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::Low => "graphics.low",
@@ -53,7 +68,7 @@ impl GraphicsPreset {
         !matches!(self, Self::Low)
     }
 
-    /// MSAA hanya untuk preset Tinggi (Sedang memakai FXAA di M7; Rendah mati).
+    /// MSAA hanya untuk preset Tinggi (Sedang FXAA; Rendah tanpa AA).
     /// Menghindari MSAA 2x yang tidak didukung banyak GPU/perangkat.
     pub const fn msaa(self) -> Msaa {
         match self {
@@ -117,6 +132,19 @@ impl Settings {
 
     pub fn bump_sensitivity(&mut self, delta: f32) {
         self.sensitivity = (self.sensitivity + delta).clamp(0.3, 2.0);
+    }
+
+    /// Jepit nilai dari file pengaturan suntingan/rusak ke rentang aman.
+    pub fn sanitized(mut self) -> Self {
+        if !self.sensitivity.is_finite() {
+            self.sensitivity = 1.0;
+        }
+        if !self.volume.is_finite() {
+            self.volume = 0.8;
+        }
+        self.sensitivity = self.sensitivity.clamp(0.3, 2.0);
+        self.volume = self.volume.clamp(0.0, 1.0);
+        self
     }
 
     pub fn bump_volume(&mut self, delta: f32) {
@@ -251,7 +279,7 @@ pub fn apply_graphics_settings(
     mut shadow_maps: ResMut<DirectionalLightShadowMap>,
     mut point_shadow_maps: ResMut<PointLightShadowMap>,
     mut global_volume: ResMut<GlobalVolume>,
-    mut cameras: Query<&mut Msaa, With<Camera3d>>,
+    mut cameras: Query<(&mut Msaa, Option<&mut Fxaa>), With<Camera3d>>,
     mut lights: Query<(&mut DirectionalLight, &mut CascadeShadowConfig)>,
     mut room_lights: Query<(&RoomLight, &mut Visibility)>,
 ) {
@@ -264,10 +292,16 @@ pub fn apply_graphics_settings(
     }
     global_volume.volume = Volume::Linear(settings.volume);
 
-    for mut msaa in &mut cameras {
+    for (mut msaa, fxaa) in &mut cameras {
         let target = settings.graphics.msaa();
         if *msaa != target {
             *msaa = target;
+        }
+        if let Some(mut fxaa) = fxaa {
+            let enabled = settings.graphics.fxaa_enabled();
+            if fxaa.enabled != enabled {
+                fxaa.enabled = enabled;
+            }
         }
     }
     for (mut light, mut cascade) in &mut lights {
@@ -298,6 +332,119 @@ pub fn apply_graphics_settings(
     }
 }
 
+/// Ambang FPS rata-rata jendela ukur untuk auto-turun.
+pub const AUTO_DOWNGRADE_FPS: f32 = 26.0;
+/// Panjang satu jendela ukur auto-turun (detik).
+pub const AUTO_DOWNGRADE_WINDOW_SECS: f32 = 2.0;
+/// Jendela buruk berurutan sebelum preset diturunkan (4 detik sustained).
+pub const AUTO_DOWNGRADE_STRIKES: u32 = 2;
+/// Jeda setelah turun sebelum boleh turun lagi (detik).
+pub const AUTO_DOWNGRADE_COOLDOWN_SECS: f32 = 10.0;
+
+/// Mesin auto-turun murni (bisa diuji tanpa Bevy/render).
+/// Hitch sesaat (delta besar, mis. loading) diabaikan; preset hanya
+/// turun satu tingkat per keputusan dan tidak pernah naik sendiri.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct AutoDowngrade {
+    window_time: f32,
+    window_frames: u32,
+    strikes: u32,
+    cooldown: f32,
+    warmup: f32,
+}
+
+impl Default for AutoDowngrade {
+    fn default() -> Self {
+        Self {
+            window_time: 0.0,
+            window_frames: 0,
+            strikes: 0,
+            cooldown: 0.0,
+            warmup: 3.0,
+        }
+    }
+}
+
+impl AutoDowngrade {
+    /// Beri satu frame; kembalikan preset baru bila harus turun sekarang.
+    pub fn observe(
+        &mut self,
+        delta_secs: f32,
+        preset: GraphicsPreset,
+        enabled: bool,
+    ) -> Option<GraphicsPreset> {
+        if !enabled || preset.lowered().is_none() {
+            self.reset_window();
+            self.strikes = 0;
+            return None;
+        }
+        // Abaikan delta tidak wajar (loading/tab kembali) agar tidak
+        // menghukum preset karena hitch sesaat.
+        if !(0.0..=0.5).contains(&delta_secs) || delta_secs == 0.0 {
+            return None;
+        }
+        if self.warmup > 0.0 {
+            self.warmup -= delta_secs;
+            return None;
+        }
+        if self.cooldown > 0.0 {
+            self.cooldown -= delta_secs;
+            self.reset_window();
+            return None;
+        }
+        self.window_time += delta_secs;
+        self.window_frames += 1;
+        if self.window_time < AUTO_DOWNGRADE_WINDOW_SECS {
+            return None;
+        }
+        let fps = self.window_frames as f32 / self.window_time;
+        self.reset_window();
+        if fps < AUTO_DOWNGRADE_FPS {
+            self.strikes += 1;
+        } else {
+            self.strikes = 0;
+        }
+        if self.strikes >= AUTO_DOWNGRADE_STRIKES {
+            self.strikes = 0;
+            self.cooldown = AUTO_DOWNGRADE_COOLDOWN_SECS;
+            return preset.lowered();
+        }
+        None
+    }
+
+    fn reset_window(&mut self) {
+        self.window_time = 0.0;
+        self.window_frames = 0;
+    }
+}
+
+/// Sistem auto-turun: ukur frame nyata, turunkan preset + simpan + toast.
+fn auto_downgrade_system(
+    time: Res<Time>,
+    mut settings: ResMut<Settings>,
+    mut auto: ResMut<AutoDowngrade>,
+    locale: Res<Locale>,
+    dir: Res<DataDir>,
+    toast: Option<ResMut<crate::ui::hud::Toast>>,
+) {
+    let Some(lower) = auto.observe(
+        time.delta_secs(),
+        settings.graphics,
+        settings.auto_downgrade,
+    ) else {
+        return;
+    };
+    settings.graphics = lower;
+    persist_settings(&settings, &dir);
+    if let Some(mut toast) = toast {
+        toast.show_text(locale.t_params(
+            "hud.graphics_auto",
+            &[("value", locale.t(lower.label_key()))],
+        ));
+    }
+    info!("auto-turun preset grafik ke {:?}", lower);
+}
+
 /// Simpan pengaturan global setiap berubah.
 pub fn persist_settings(settings: &Settings, dir: &DataDir) {
     if let Err(err) = save_settings(dir, settings) {
@@ -312,7 +459,7 @@ fn load_settings_startup(
     dir: Res<DataDir>,
 ) {
     if let Some(loaded) = load_settings(&dir) {
-        *settings = loaded;
+        *settings = loaded.sanitized();
     }
     locale.set_lang(settings.lang);
 }
@@ -322,6 +469,7 @@ pub struct SettingsPlugin;
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Settings>()
+            .init_resource::<AutoDowngrade>()
             .init_resource::<WorldRenderTarget>()
             .add_systems(Startup, load_settings_startup)
             .add_systems(
@@ -331,6 +479,7 @@ impl Plugin for SettingsPlugin {
             .add_systems(
                 Update,
                 apply_render_target.run_if(resource_exists::<Assets<Image>>),
-            );
+            )
+            .add_systems(Update, auto_downgrade_system);
     }
 }

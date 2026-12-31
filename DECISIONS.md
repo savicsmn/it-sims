@@ -245,3 +245,52 @@ Dari `SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemil
   label teks "Dipilih" (bukan warna saja), HUD tiket event-driven via
   signature cache yang sama, overlay stack tidak berubah. FPS HP fisik
   belum terukur; build APK hanya di Codespace.
+
+## Milestone 7 — Poles pra-rilis (tanpa rilis v1.0)
+
+- **Keputusan pemilik:** selesaikan sampai M7 dan poles semuanya, tetapi
+  rilis v1.0 nanti saja. Tidak ada tag/release/keystore/APK release
+  bertanda tangan di milestone ini; checklist-nya di
+  `docs/checklist-rilis.md` berstatus belum dijalankan.
+- **Bahasa desain flat console NOC:** konsep homepage buatan AI dinilai
+  pemilik terlihat AI slop, jadi dilarang meniru gaya itu. Tema tunggal di
+  `src/ui/theme.rs`: warna solid terbatas, panel datar border 1px, radius
+  4px, spacing kelipatan 4, tombol sentuh min 54px (primer teal solid),
+  header console ber-LED + status, grid latar sangat tipis dari node UI
+  sendiri. Tanpa latar fotorealistik generate, glow, panel kaca, dekorasi
+  ramai, aset/tekstur/crate berat baru. Diterapkan ke homepage (dua kolom:
+  identitas/fitur + panel menu), slot, buat karakter, pengaturan, About,
+  HUD, briefing/jeda/rekap/dipecat, dashboard/peta, terminal, form config,
+  edukasi/kurikulum/sandbox/ujian, perusahaan, tutorial, dan layar kantor
+  (HUD tiket + briefing kantor memakai tema yang sama). Render overlay
+  tetap event-driven (signature cache edukasi/perusahaan tidak berubah).
+- **About/kredit:** state About baru dari menu utama; kredit 58 model
+  prosedural + merek plesetan fiktif, teknologi Rust+Bevy, status
+  pra-rilis dan merek belum disetujui. `docs/cek-merek.md` diperbarui,
+  status tetap belum dicek/belum disetujui pemilik.
+- **Preset grafik final + auto-turun:** Rendah tanpa bayangan/AA, render
+  0.75x, 1 lampu; Sedang FXAA + bayangan; Tinggi MSAA 4x + bayangan penuh.
+  Auto-turun (`AutoDowngrade` murni teruji): jendela ukur 2 detik, FPS
+  rata-rata <26 selama 2 jendela berurutan menurunkan satu tingkat,
+  cooldown 10 detik, warmup 3 detik, hitch loading diabaikan, tidak
+  pernah menaikkan sendiri, hasil disimpan + toast i18n. FPS HP fisik
+  tetap belum terukur dan tidak diklaim.
+- **Suara efek lengkap tanpa musik:** 10 efek (klik, konfirmasi, kembali,
+  alert, sukses, gagal, config ok/error, XP, simpan) disintesis
+  deterministik menjadi WAV PCM16 mono 22.050 Hz di memori (fitur Bevy
+  `wav`, crate kecil hound via rodio), tanpa file audio di APK. Pemicu
+  dari observer klik tombol dan transisi status insiden/form config/fase
+  shift; volume pengaturan lewat GlobalVolume, volume 0 senyap.
+- **Tutorial final:** 7 halaman (tambah edukasi/perusahaan/rekap dan
+  jalur kantor/aturan main), indikator langkah, logika `advance()`
+  teruji selesai di id/en.
+- **Crash/loading yang diperbaiki:** render screenshot M7 menemukan crash
+  startup nyata B0001 (query teks `refresh_value_labels` tidak disjoint,
+  warisan M6); filter diperbaiki + tes regresi inisialisasi sistem.
+  Aksi Kembali (GoMainMenu) dari layar
+  slot/About sebelumnya tertelan handler fase shift di luar state Shift;
+  kini handler fase hanya mengambilnya di Shift dan handler menu
+  menanganinya di layar menu. Nilai settings suntingan/rusak disanitasi
+  (NaN/rentang), nilai save dijepit saat migrasi tanpa menghapus progres.
+- **Save tetap versi 5** (tidak ada field baru). i18n id/en paritas kunci
+  baru About/menu/pengaturan/tutorial. Offline tanpa izin INTERNET tetap.

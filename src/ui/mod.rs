@@ -52,6 +52,7 @@ impl Plugin for UiPlugin {
                 menus::spawn_character_create,
             )
             .add_systems(OnEnter(GameState::Settings), menus::spawn_settings)
+            .add_systems(OnEnter(GameState::About), menus::spawn_about)
             .add_systems(OnEnter(GameState::Shift), hud::spawn_hud)
             .add_systems(
                 OnExit(GameState::MainMenu),
@@ -69,6 +70,7 @@ impl Plugin for UiPlugin {
                 OnExit(GameState::Settings),
                 theme::despawn_marked::<ScreenUi>,
             )
+            .add_systems(OnExit(GameState::About), theme::despawn_marked::<ScreenUi>)
             .add_systems(OnExit(GameState::Shift), theme::despawn_marked::<HudUi>)
             .add_systems(OnExit(GameState::Shift), save_on_leaving_shift)
             .add_systems(Update, theme::button_visuals)

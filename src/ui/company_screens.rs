@@ -281,7 +281,7 @@ fn flex_button(
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(8)),
+                border_radius: BorderRadius::all(px(theme::RADIUS)),
                 ..default()
             },
             BackgroundColor(theme::BUTTON_BG),
@@ -660,7 +660,7 @@ pub fn render_company_screen(
                 padding: UiRect::all(px(SAFE_INSET)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.03, 0.04, 0.92)),
+            BackgroundColor(theme::OVERLAY),
             GlobalZIndex(51),
             CompanyUi,
         ))
@@ -674,7 +674,7 @@ pub fn render_company_screen(
                     row_gap: px(7),
                     padding: UiRect::all(px(14)),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(10)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     ..default()
                 },
                 BackgroundColor(theme::PANEL),
@@ -686,6 +686,7 @@ pub fn render_company_screen(
                 // utama; tidak ada kontrol di bawah overlay yang menerima
                 // aksi karena handler fase mengabaikan aksi Company*.
                 row(panel, |cells| {
+                    cells.spawn(theme::led_dot(theme::ACCENT));
                     cells.spawn((
                         Node {
                             flex_grow: 1.0,

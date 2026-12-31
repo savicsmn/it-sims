@@ -1,4 +1,4 @@
-//! Tutorial langkah demi langkah di awal (5 halaman di atas ruangan hidup).
+//! Tutorial final langkah demi langkah (7 halaman di atas ruangan hidup).
 
 use bevy::prelude::*;
 
@@ -10,7 +10,7 @@ use crate::ui::actions::{PendingAction, UiAction};
 use crate::ui::theme;
 
 /// Jumlah halaman tutorial.
-pub const TUTORIAL_PAGES: usize = 5;
+pub const TUTORIAL_PAGES: usize = 7;
 
 /// State tutorial aktif.
 #[derive(Resource, Debug, Default, Clone, Copy)]
@@ -26,7 +26,23 @@ impl TutorialState {
             1 => "tutorial.step2.title",
             2 => "tutorial.step3.title",
             3 => "tutorial.step4.title",
-            _ => "tutorial.step5.title",
+            4 => "tutorial.step5.title",
+            5 => "tutorial.step6.title",
+            _ => "tutorial.step7.title",
+        }
+    }
+
+    pub fn is_last(&self) -> bool {
+        self.page + 1 >= TUTORIAL_PAGES
+    }
+
+    /// Maju satu halaman; `true` bila tutorial selesai di langkah ini.
+    pub fn advance(&mut self) -> bool {
+        if self.is_last() {
+            true
+        } else {
+            self.page += 1;
+            false
         }
     }
 
@@ -36,7 +52,9 @@ impl TutorialState {
             1 => "tutorial.step2.body",
             2 => "tutorial.step3.body",
             3 => "tutorial.step4.body",
-            _ => "tutorial.step5.body",
+            4 => "tutorial.step5.body",
+            5 => "tutorial.step6.body",
+            _ => "tutorial.step7.body",
         }
     }
 }
@@ -51,6 +69,9 @@ pub struct TutorialTitleText;
 pub struct TutorialBodyText;
 #[derive(Component)]
 pub struct TutorialNextText;
+/// Titik indikator langkah tutorial (indeks halaman).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TutorialDot(pub usize);
 
 fn spawn_tutorial_ui(mut commands: Commands) {
     commands
@@ -66,7 +87,7 @@ fn spawn_tutorial_ui(mut commands: Commands) {
                 padding: UiRect::all(px(14)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.01, 0.02, 0.62)),
+            BackgroundColor(theme::OVERLAY),
             TutorialUi,
         ))
         .with_children(|root| {
@@ -78,10 +99,10 @@ fn spawn_tutorial_ui(mut commands: Commands) {
                     row_gap: px(8),
                     padding: UiRect::all(px(18)),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(12)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.075, 0.1, 0.13, 0.96)),
+                BackgroundColor(theme::PANEL),
                 BorderColor::all(theme::BUTTON_BORDER),
             ))
             .with_children(|panel| {
@@ -103,6 +124,27 @@ fn spawn_tutorial_ui(mut commands: Commands) {
                     theme::font(26.0),
                     TextColor(theme::TEXT),
                 ));
+                panel
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        column_gap: px(theme::SPACE_SM),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|dots| {
+                        for index in 0..TUTORIAL_PAGES {
+                            dots.spawn((
+                                Node {
+                                    width: px(22),
+                                    height: px(6),
+                                    border_radius: BorderRadius::all(px(2)),
+                                    ..default()
+                                },
+                                BackgroundColor(theme::BUTTON_BORDER),
+                                TutorialDot(index),
+                            ));
+                        }
+                    });
                 panel.spawn((
                     Text::new(""),
                     TutorialBodyText,
@@ -130,7 +172,7 @@ fn spawn_tutorial_ui(mut commands: Commands) {
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(8)),
+                                border_radius: BorderRadius::all(px(theme::RADIUS)),
                                 ..default()
                             },
                             BackgroundColor(theme::BUTTON_BG),
@@ -158,6 +200,7 @@ fn spawn_tutorial_ui(mut commands: Commands) {
 fn refresh_tutorial_ui(
     locale: Res<Locale>,
     tutorial: Res<TutorialState>,
+    mut dots: Query<(&TutorialDot, &mut BackgroundColor)>,
     mut texts: Query<(
         &mut Text,
         Option<&TutorialStepText>,
@@ -168,6 +211,16 @@ fn refresh_tutorial_ui(
 ) {
     if !tutorial.is_changed() && !locale.is_changed() {
         return;
+    }
+    for (dot, mut bg) in &mut dots {
+        let target = if dot.0 <= tutorial.page {
+            theme::ACCENT
+        } else {
+            theme::BUTTON_BORDER
+        };
+        if bg.0 != target {
+            bg.0 = target;
+        }
     }
     for (mut text, step, title, body, next) in &mut texts {
         let target = if step.is_some() {
@@ -183,7 +236,7 @@ fn refresh_tutorial_ui(
         } else if body.is_some() {
             locale.t(tutorial.body_key())
         } else if next.is_some() {
-            if tutorial.page + 1 >= TUTORIAL_PAGES {
+            if tutorial.is_last() {
                 locale.t("tutorial.finish")
             } else {
                 locale.t("tutorial.next")
@@ -235,8 +288,8 @@ fn handle_tutorial_actions(
         return;
     }
     for action in actions {
-        if action == UiAction::TutorialNext && tutorial.page + 1 < TUTORIAL_PAGES {
-            tutorial.page += 1;
+        if action == UiAction::TutorialNext && !tutorial.advance() {
+            // Halaman berikutnya tampil; belum selesai.
         } else {
             finish_tutorial(
                 &mut tutorial,

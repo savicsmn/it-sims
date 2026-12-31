@@ -27,7 +27,7 @@ Checklist Milestone 1 (isi saat diuji di HP):
 
 - [ ] APK debug terpasang di HP pemilik.
 - [ ] Bisa jalan di ruangan NOC (glTF katalog tampil, tidak crash).
-- [ ] Menu → pilih slot → buat karakter (jalur NOC) → tutorial 5 halaman → briefing → mulai shift.
+- [ ] Menu → pilih slot → buat karakter (jalur NOC) → tutorial 7 halaman → briefing → mulai shift.
 - [ ] Kontrol sentuh: joystick kiri jalan, geser kanan lihat, tombol Interaksi mendekat ke router.
 - [ ] Insiden DNS salah: buka form router (tombol Interaksi), isi IP LAN dan DNS bebas yang logis
       (mis. LAN `172.16.44.1/24`, DNS `198.51.100.53` atau `10.77.3.53` bila LAN mencakup itu),
@@ -47,3 +47,14 @@ Catatan hasil uji:
 | Tanggal | Perangkat | Hasil | FPS Rendah | Catatan |
 |---|---|---|---|---|
 | (belum diuji) | | | | |
+
+
+## Milestone 7 — poles pra-rilis (belum rilis v1.0)
+
+Belum diuji di HP fisik. Yang perlu dicatat saat tes nanti:
+
+- [ ] Homepage/menu/HUD/dashboard flat console terbaca di landscape HP.
+- [ ] Preset Rendah/Sedang/Tinggi + auto-turun saat FPS rendah berkelanjutan.
+- [ ] Suara efek (klik/alert/sukses/gagal/config) terdengar, volume 0 = senyap.
+- [ ] Tutorial 7 halaman selesai, About/kredit terbuka dari menu utama.
+- [ ] FPS preset Rendah di HP kentang + HP menengah (catat angka + perangkat).
