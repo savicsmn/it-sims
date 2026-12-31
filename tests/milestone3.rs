@@ -16,7 +16,7 @@ use it_sims::shift::recap::finish_shift_for;
 
 #[test]
 fn definitions_cover_junior_and_engineer_pools() {
-    assert_eq!(definitions().len(), 44);
+    assert_eq!(definitions().len(), 50);
     let junior = pool_for_rank("junior_noc");
     let engineer = pool_for_rank("engineer_noc");
     assert!(junior.iter().all(|d| d.min_rank == "junior_noc"));
@@ -187,7 +187,7 @@ fn save_v2_migrates_to_v3_with_defaults() {
     obj.remove("fired_count");
     let migrated = migrate_value(value).expect("save v2 harus termigrasi");
     assert_eq!(migrated.save_version, SAVE_VERSION);
-    assert_eq!(SAVE_VERSION, 4);
+    assert_eq!(SAVE_VERSION, 5);
     assert!(migrated.task_history.is_empty());
     assert!(migrated.owned_tools.is_empty());
 }

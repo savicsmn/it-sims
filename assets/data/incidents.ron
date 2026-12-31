@@ -48,4 +48,11 @@
     (id: "upgrade_budget", min_rank: "kepala_noc", category: "management", action: Dashboard, priority: Sedang, base_xp: 250, sla_secs: 480.0, rep_resolve: 4, rep_fail: -8, validations: ["DEVICE_CAPACITY"]),
     (id: "shift_schedule_plan", min_rank: "kepala_noc", category: "management", action: Dashboard, priority: Rendah, base_xp: 150, sla_secs: 480.0, rep_resolve: 3, rep_fail: -5, validations: []),
     (id: "company_negotiation", min_rank: "kepala_noc", category: "management", action: Dashboard, priority: Sedang, base_xp: 200, sla_secs: 480.0, rep_resolve: 3, rep_fail: -6, validations: []),
+    // Pool eksklusif per perusahaan (M5): pool berubah saat pindah.
+    (id: "genset_fuel_low", min_rank: "engineer_noc", category: "physical", action: Interact, priority: Sedang, base_xp: 80, sla_secs: 300.0, rep_resolve: 2, rep_fail: -5, validations: ["DEVICE_CAPACITY"], companies: ["local_isp"]),
+    (id: "tower_storm_chain", min_rank: "senior_noc", category: "diagnosis", action: Terminal, priority: Tinggi, base_xp: 210, sla_secs: 420.0, rep_resolve: 3, rep_fail: -7, validations: ["AP_CHANNEL", "FIBER_ATTENUATION"], companies: ["local_isp"]),
+    (id: "corporate_vlan_expansion", min_rank: "engineer_noc", category: "config", action: Config, priority: Sedang, base_xp: 90, sla_secs: 300.0, rep_resolve: 2, rep_fail: -5, validations: ["VLAN_MATCH", "SUBNET_OVERLAP"], companies: ["city_isp"]),
+    (id: "olt_pon_saturation", min_rank: "senior_noc", category: "config", action: Config, priority: Tinggi, base_xp: 230, sla_secs: 420.0, rep_resolve: 4, rep_fail: -8, validations: ["DEVICE_CAPACITY", "FIBER_ATTENUATION"], companies: ["city_isp"]),
+    (id: "anycast_dns_capacity", min_rank: "engineer_noc", category: "config", action: Config, priority: Sedang, base_xp: 95, sla_secs: 300.0, rep_resolve: 2, rep_fail: -5, validations: ["DNS_REACHABLE", "QOS_LIMIT"], companies: ["carrier_big"]),
+    (id: "bgp_peer_flap", min_rank: "senior_noc", category: "config", action: Config, priority: Tinggi, base_xp: 270, sla_secs: 420.0, rep_resolve: 4, rep_fail: -8, validations: ["ROUTE_NEXT_HOP", "ROUTING_LOOP"], companies: ["carrier_big"]),
 ]

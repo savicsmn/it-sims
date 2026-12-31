@@ -90,6 +90,18 @@ fn spawn_briefing(mut commands: Commands, locale: Res<Locale>, active: Res<Activ
             ("event", locale.t(plan.event_key)),
         ],
     );
+    let plan_line = if let Some(competitor) = &plan.competitor_id {
+        format!(
+            "{} - {}",
+            plan_line,
+            locale.t_params(
+                "briefing.competitor",
+                &[("company", locale.t(&format!("company.{competitor}")))],
+            )
+        )
+    } else {
+        plan_line
+    };
     let day_line = locale.t_params(
         "briefing.day",
         &[
@@ -206,6 +218,11 @@ fn spawn_pause(mut commands: Commands) {
         // Masuk edukasi M4 dari jeda: fase tetap Paused (timer berhenti).
         root.spawn(theme::button_i18n(UiAction::EduOpen, "pause.learn", 300.0));
         root.spawn(theme::button_i18n(
+            UiAction::CompanyOpen,
+            "company.title",
+            300.0,
+        ));
+        root.spawn(theme::button_i18n(
             UiAction::PauseMenu,
             "pause.save_menu",
             300.0,
@@ -246,6 +263,19 @@ fn spawn_recap(
         ),
         locale.t_params("recap.reputation", &[("delta", rep.clone())]),
     ];
+    let lines = if recap.budget_granted > 0 {
+        let mut lines = lines.to_vec();
+        lines.push(locale.t_params(
+            "recap.budget",
+            &[(
+                "budget",
+                crate::ui::hud::format_rupiah(recap.budget_granted),
+            )],
+        ));
+        lines
+    } else {
+        lines.to_vec()
+    };
     let mentor = locale.t(recap.mentor_key());
     commands.spawn(phase_root(true)).with_children(|root| {
         root.spawn((
@@ -399,6 +429,11 @@ fn spawn_recap(
                 "recap.next_day",
                 220.0,
             ));
+            row.spawn(theme::button_i18n(
+                UiAction::CompanyOpen,
+                "company.title",
+                220.0,
+            ));
             row.spawn(theme::button_i18n(UiAction::RecapMenu, "recap.menu", 180.0));
         });
     });
@@ -421,6 +456,11 @@ fn spawn_fired(mut commands: Commands) {
         root.spawn(theme::button_i18n(
             UiAction::FiredRetry,
             "fired.retry",
+            340.0,
+        ));
+        root.spawn(theme::button_i18n(
+            UiAction::CompanyOpen,
+            "company.fired_apply",
             340.0,
         ));
         root.spawn(theme::button_i18n(UiAction::FiredMenu, "fired.menu", 340.0));

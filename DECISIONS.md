@@ -157,3 +157,48 @@ Dari `SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai pemil
   generator/RNG tanpa alokasi per frame. FPS di HP fisik belum terukur.
 - **Shift malam** ter-seed sekitar 1 dari 5 hari setelah dua hari pertama:
   mulai 22.00, task lebih sedikit, SLA 0,85x, XP 1,25x, gaji 1,5x.
+
+## Milestone 5 — Pindah perusahaan & variasi
+
+- **Tiga perusahaan fiktif** memakai default generik PRD Bagian 20 (nama
+  final belum diputuskan pemilik): ISP Lokal (`local_isp`, kecil, 3 tower,
+  1 OLT, splitter 1:4, MakroTrik dominan, gaji 1000 permille), ISP Kota
+  Menengah (`city_isp`, 6 tower, 2 OLT, 1:8, Siska, 1250), Carrier Besar
+  (`carrier_big`, 10 tower, 3 OLT, 1:16, Junipir, 1600, backbone cadangan).
+  Topologi per perusahaan (`topology_for_company`) beda jumlah node, model
+  router/switch/OLT, VLAN manajemen (100/200/300), kapasitas, dan redaman
+  splitter; ketiganya lulus 15 aturan validasi. Router tetap hanya core
+  ruang NOC, pelanggan ONT remote satu model Zetia ZX-ONT F663.
+- **Pindah perusahaan** terbuka setelah Engineer (dipecat boleh melamar
+  perusahaan lain, reputasi mulai lagi 40): resign -> lowongan -> wawancara
+  3 skenario config/diagnosis dari pool perusahaan tujuan (deterministik per
+  hari, anti farming reload) -> tawaran gaji = dasar perusahaan x faktor
+  wawancara 90-110% x faktor reputasi 95-105% (800-2000 permille, disimpan
+  sebagai `salary_permille` dan ikut saat promosi). Terima: XP/reputasi/
+  jabatan/uang/alat pribadi/kurikulum ikut persis, perusahaan lama jadi
+  kompetitor, anggaran + upgrade perusahaan lama tidak ikut. Tolak: tanpa
+  hukuman, save tidak berubah. Berlaku mulai shift berikutnya (dari layar
+  dipecat langsung briefing hari berikutnya).
+- **Pool insiden per perusahaan:** definisi `incidents.ron` boleh eksklusif
+  (`companies`), 6 task baru (2 per perusahaan: genset/tower badai lokal,
+  VLAN korporat/PON jenuh kota, DNS anycast/BGP flap carrier), total 50
+  definisi. Generator memakai `pool_for_company`; variabel task (tower,
+  VLAN, perangkat dominan) mengikuti skala perusahaan.
+- **Event ter-seed** cuaca buruk/listrik/DDoS/VIP/audit/penarikan jalur
+  baru/kompetitor dengan bobot skala perusahaan + jabatan (dua hari pertama
+  tanpa event). Task event dijamin masuk rencana menggantikan insiden
+  terakhir (jumlah task/kurva XP tetap), SLA event berat 0,9x. Perusahaan
+  lama hanya muncul sebagai kompetitor setelah pernah pindah.
+- **Anggaran Kepala NOC:** +Rp2jt/5jt/12jt per shift sesuai skala
+  perusahaan, 4 upgrade perusahaan maks level 3 (backbone +1 Gbps/level,
+  OLT +128 pelanggan/level, UPS meniadakan tekanan SLA event listrik, stok
+  SFP melonggarkan SLA task fisik 10%). Jabatan lain tidak menerima dan
+  tidak bisa membelanjakan anggaran.
+- **Save naik ke versi 5:** `previous_company`, `competitor_company`,
+  `company_transfers`, `salary_permille` (default 1000), `budget_balance`,
+  `company_upgrades`, `budget_spent`; migrasi v4->v5 diuji.
+- **Skill game-ui-ux** diterapkan seperti layar edukasi M4: stack layar
+  (overview/lowongan/wawancara/tawaran/anggaran, hanya teratas menerima
+  aksi), container flex ber-anchor + panel max_width, inset aman 18px,
+  tombol sentuh min_height 52, label i18n id/en, render event-driven via
+  signature cache. Tanpa aset/tekstur/crate baru; FPS HP fisik belum terukur.

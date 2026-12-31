@@ -87,6 +87,17 @@ pub enum UiAction {
     MinigameOpen(u8),
     MinigameStep(usize),
     MinigameReset,
+    // Perusahaan M5: resign/lamar/wawancara/tawaran + anggaran Kepala
+    CompanyOpen,
+    CompanyClose,
+    CompanyBack,
+    CompanyResign,
+    CompanyApply(usize),
+    CompanyAnswer(usize),
+    CompanyAccept,
+    CompanyReject,
+    CompanyBudget,
+    BudgetBuy(usize),
 }
 
 /// Antrean aksi UI; tiap sistem handler mengambil aksi yang dia tangani saja.

@@ -16,12 +16,13 @@ pub mod schedule;
 use clock::ShiftClock;
 use recap::LastRecap;
 
+use crate::career::company::{budget_upgrade_level, topology_for_company};
 use crate::career::{reputation, salary, xp};
 use crate::devices::led::NetworkStatus;
 use crate::incidents::{
-    ActiveIncident, DailyPlan, IncidentStatus, TaskAction, activate_task, generate_plan,
+    ActiveIncident, DailyPlan, IncidentStatus, TaskAction, activate_task_event, generate_plan_full,
 };
-use crate::network::model::RouterConfig;
+use crate::network::model::{NetworkState, RouterConfig};
 use crate::save::storage::DataDir;
 use crate::save::{ActiveGame, model};
 use crate::states::{ActiveOverlay, GameState, ShiftPhase};
@@ -43,13 +44,28 @@ impl ShiftTally {
 
 /// Siapkan rencana hari ini (dipakai briefing dan awal Working).
 pub fn prepare_plan(slot: usize, data: &model::SaveData) -> DailyPlan {
-    generate_plan(
+    let competitor = if data.competitor_company.is_empty() {
+        None
+    } else {
+        Some(data.competitor_company.as_str())
+    };
+    let mut plan = generate_plan_full(
         slot,
         data.day,
         &data.company,
         &data.rank,
         &data.task_history,
-    )
+        competitor,
+    );
+    // Mitigasi anggaran Kepala NOC (M5): UPS besar meniadakan tekanan SLA
+    // event listrik; stok SFP melonggarkan SLA task fisik 10%.
+    if plan.event_key == "event.power" && budget_upgrade_level(data, "ups_capacity") > 0 {
+        plan.event_sla_permille = 1000;
+    }
+    if budget_upgrade_level(data, "sfp_stock") > 0 {
+        plan.physical_sla_permille = 1100;
+    }
+    plan
 }
 
 /// Mulai hari kerja: buat rencana ter-seed, reset jam, pasang config router
@@ -64,8 +80,11 @@ pub fn begin_working_day(
     router: &mut RouterConfig,
     status: &mut NetworkStatus,
     tally: &mut ShiftTally,
+    network: &mut NetworkState,
 ) {
     *plan = prepare_plan(slot, data);
+    // Topologi + merek dominan perusahaan saat ini (berubah saat pindah).
+    *network = topology_for_company(&data.company, &data.company_upgrades);
     clock.reset_for(plan.night);
     tally.reset();
     data.resolved_today = false;
@@ -92,7 +111,16 @@ pub fn activate_due_task(
     }
     let task = task.clone();
     plan.next_index += 1;
-    *incident = activate_task(&task, plan.night);
+    // SLA: task event mengikuti tekanan/mitigasi event; task fisik lain
+    // mengikuti stok SFP anggaran.
+    let permille = if plan.event_task_id.as_deref() == Some(task.definition_id.as_str()) {
+        plan.event_sla_permille
+    } else if task.definition().category == "physical" {
+        plan.physical_sla_permille
+    } else {
+        1000
+    };
+    *incident = activate_task_event(&task, plan.night, permille);
     true
 }
 
@@ -283,6 +311,7 @@ pub fn ensure_working_started(
     mut router: ResMut<RouterConfig>,
     mut status: ResMut<NetworkStatus>,
     mut tally: ResMut<ShiftTally>,
+    mut network: ResMut<NetworkState>,
 ) {
     if *state.get() != GameState::Shift || *phase.get() != ShiftPhase::Working {
         return;
@@ -298,6 +327,7 @@ pub fn ensure_working_started(
             &mut router,
             &mut status,
             &mut tally,
+            &mut network,
         );
     } else if !incident.is_active() {
         activate_due_task(&mut plan, &mut incident, clock.elapsed);

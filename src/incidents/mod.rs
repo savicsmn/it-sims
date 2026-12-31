@@ -10,11 +10,12 @@ pub mod generator;
 pub mod sla;
 
 pub use definitions::{
-    IncidentDefinition, IncidentKind, Priority, TaskAction, definition, definitions, pool_for_rank,
+    IncidentDefinition, IncidentKind, Priority, TaskAction, definition, definitions,
+    pool_for_company, pool_for_rank,
 };
 pub use generator::{
-    DailyPlan, PlannedTask, SimShift, TaskVariables, activate_task, generate_plan,
-    incident_for_day, seed_for, simulate_shifts,
+    DailyPlan, PlannedTask, SimShift, TaskVariables, activate_task, activate_task_event,
+    event_task_id, generate_plan, generate_plan_full, incident_for_day, seed_for, simulate_shifts,
 };
 pub use sla::format_mmss;
 

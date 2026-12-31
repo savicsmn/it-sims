@@ -1,6 +1,7 @@
 //! HUD shift, menu, dialog, dan tema UI.
 
 pub mod actions;
+pub mod company_screens;
 pub mod dialogs;
 pub mod education_screens;
 pub mod hud;
@@ -35,6 +36,7 @@ pub struct UiPlugin;
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(education_screens::EducationScreensPlugin)
+            .add_plugins(company_screens::CompanyScreensPlugin)
             .init_resource::<PendingAction>()
             .init_resource::<SelectedSlot>()
             .init_resource::<NewCharacter>()

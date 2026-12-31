@@ -52,6 +52,10 @@ pub struct IncidentDefinition {
     pub rep_fail: i32,
     #[serde(default)]
     pub validations: Vec<String>,
+    /// Perusahaan tempat task ini muncul (M5). Kosong = semua perusahaan;
+    /// terisi = eksklusif perusahaan itu, sehingga pool berubah saat pindah.
+    #[serde(default)]
+    pub companies: Vec<String>,
 }
 
 impl IncidentDefinition {
@@ -108,6 +112,15 @@ pub fn pool_for_rank(rank: &str) -> Vec<&'static IncidentDefinition> {
     definitions()
         .iter()
         .filter(|d| rank_level(&d.min_rank) <= level)
+        .collect()
+}
+
+/// Pool task untuk jabatan + perusahaan tertentu (M5): task umum selalu
+/// masuk, task eksklusif hanya masuk di perusahaannya.
+pub fn pool_for_company(rank: &str, company: &str) -> Vec<&'static IncidentDefinition> {
+    pool_for_rank(rank)
+        .into_iter()
+        .filter(|d| d.companies.is_empty() || d.companies.iter().any(|c| c == company))
         .collect()
 }
 
