@@ -65,7 +65,6 @@ pub fn spawn_office_room(
     let trim = Color::srgb(0.10, 0.10, 0.11);
     let desk_top = Color::srgb(0.42, 0.34, 0.24);
     let desk_body = Color::srgb(0.24, 0.25, 0.27);
-    let dark = Color::srgb(0.08, 0.09, 0.10);
 
     // Lantai, plafon, dinding (ukuran sama dengan ruang NOC).
     box_in(
@@ -150,12 +149,6 @@ pub fn spawn_office_room(
     }
 
     // Dua baris meja karyawan (tanpa orang): monitor PC, keyboard, kursi.
-    let screen_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.05, 0.10, 0.14),
-        emissive: LinearRgba::rgb(0.10, 0.35, 0.45),
-        perceptual_roughness: 0.25,
-        ..default()
-    });
     for row_z in [-1.1, 0.55] {
         box_in(
             commands,
@@ -175,38 +168,15 @@ pub fn spawn_office_room(
         );
         for dx in [-0.85, 0.0, 0.85] {
             let x = -2.6 + dx;
-            spawn_material_box_in(
-                commands,
-                meshes,
-                Vec3::new(0.54, 0.34, 0.03),
-                Vec3::new(x, 1.08, row_z - 0.18),
-                screen_mat.clone(),
+            // Set PC Vinish (monitor+tower+keyboard+mouse, CC BY 4.0)
+            // di atas meja, menghadap kursi di sisi +z.
+            commands.spawn((
+                WorldAssetRoot(asset_server.load("models/pc-kantor-vinish.glb#Scene0")),
+                Transform::from_xyz(x - 0.18, 0.77, row_z - 0.05).with_scale(Vec3::splat(0.92)),
+                GameplayEntity,
                 RoomKind::Office,
-            );
-            box_in(
-                commands,
-                meshes,
-                materials,
-                Vec3::new(0.06, 0.16, 0.06),
-                Vec3::new(x, 0.85, row_z - 0.18),
-                dark,
-            );
-            box_in(
-                commands,
-                meshes,
-                materials,
-                Vec3::new(0.44, 0.02, 0.15),
-                Vec3::new(x, 0.78, row_z + 0.08),
-                dark,
-            );
-            box_in(
-                commands,
-                meshes,
-                materials,
-                Vec3::new(0.20, 0.42, 0.45),
-                Vec3::new(x + 0.30, 0.24, row_z),
-                desk_body,
-            );
+                Visibility::Hidden,
+            ));
             let chair = catalog.require("kursi-noc");
             commands.spawn((
                 WorldAssetRoot(asset_server.load(chair.scene_path())),
@@ -235,30 +205,14 @@ pub fn spawn_office_room(
         Vec3::new(3.9, 0.36, 0.9),
         desk_body,
     );
-    box_in(
-        commands,
-        meshes,
-        materials,
-        Vec3::new(0.62, 0.28, 0.48),
-        Vec3::new(3.9, 0.91, 0.9),
-        Color::srgb(0.72, 0.73, 0.75),
-    );
-    box_in(
-        commands,
-        meshes,
-        materials,
-        Vec3::new(0.56, 0.05, 0.42),
-        Vec3::new(3.9, 1.07, 0.9),
-        Color::srgb(0.55, 0.56, 0.58),
-    );
-    box_in(
-        commands,
-        meshes,
-        materials,
-        Vec3::new(0.42, 0.015, 0.30),
-        Vec3::new(3.9, 1.11, 0.9),
-        Color::srgb(0.95, 0.95, 0.93),
-    );
+    // Printer laser Vinish (CC BY 4.0) di atas meja printer.
+    commands.spawn((
+        WorldAssetRoot(asset_server.load("models/printer-laser-vinish.glb#Scene0")),
+        Transform::from_xyz(3.9, 0.77, 0.9).with_scale(Vec3::splat(1.15)),
+        GameplayEntity,
+        RoomKind::Office,
+        Visibility::Hidden,
+    ));
 
     // Lemari arsip dinding kiri.
     box_in(
@@ -346,6 +300,39 @@ pub fn spawn_office_room(
             RoomKind::Office,
             Visibility::Hidden,
         ));
+    }
+
+    // Kabel spline kantor: PC baris depan ke switch kecil, printer ke
+    // dinding, router ke switch. Mesh beku.
+    for (a, b, color) in [
+        (
+            Vec3::new(-2.60, 0.95, -1.30),
+            Vec3::new(3.35, 1.90, -2.40),
+            Color::srgb(0.10, 0.30, 0.75),
+        ),
+        (
+            Vec3::new(3.90, 1.00, 0.70),
+            Vec3::new(4.85, 0.60, 0.90),
+            Color::srgb(0.55, 0.57, 0.60),
+        ),
+        (
+            Vec3::new(3.05, 0.82, -1.92),
+            Vec3::new(3.35, 1.90, -2.40),
+            Color::srgb(0.85, 0.70, 0.10),
+        ),
+    ] {
+        super::cable::spawn_cable(
+            commands,
+            meshes,
+            materials,
+            a,
+            b,
+            0.18,
+            0.007,
+            color,
+            super::cable::ConnectorKind::Rj45,
+            RoomKind::Office,
+        );
     }
 
     // LED indikator router/switch/server/AP.

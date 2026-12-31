@@ -164,7 +164,7 @@ fn play_queued(
     bank: Res<SfxBank>,
     settings: Res<crate::settings::Settings>,
 ) {
-    if queue.is_empty() || settings.volume <= 0.0 {
+    if queue.is_empty() || settings.effective_volume() <= 0.0 {
         queue.drain();
         return;
     }

@@ -11,7 +11,7 @@ pub fn spawn_lighting(commands: &mut Commands, settings: &Settings) {
     let preset = settings.graphics;
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.62, 0.70, 0.82),
-        brightness: 140.0,
+        brightness: 175.0,
         affects_lightmapped_meshes: true,
     });
 
@@ -39,7 +39,7 @@ pub fn spawn_lighting(commands: &mut Commands, settings: &Settings) {
                 color: Color::srgb(1.0, 0.95, 0.86),
                 intensity: 360_000.0,
                 range: 9.5,
-                radius: 0.12,
+                radius: 0.22,
                 shadow_maps_enabled: false,
                 ..default()
             },
@@ -51,7 +51,7 @@ pub fn spawn_lighting(commands: &mut Commands, settings: &Settings) {
                 color: Color::srgb(0.92, 0.96, 1.0),
                 intensity: 300_000.0,
                 range: 9.0,
-                radius: 0.12,
+                radius: 0.22,
                 shadow_maps_enabled: false,
                 ..default()
             },

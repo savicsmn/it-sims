@@ -4,6 +4,7 @@
 //! salah urutan mencatat kesalahan dan bisa diulang tanpa game over.
 
 pub mod cable;
+pub mod drag;
 pub mod fiber;
 pub mod psu;
 pub mod sfp;

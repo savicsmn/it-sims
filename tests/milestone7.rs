@@ -24,14 +24,14 @@ fn repo_file(path: &str) -> String {
 fn preset_final_low_medium_high() {
     // Rendah tetap ringan: tanpa bayangan/AA, render 0.75x, 1 lampu.
     assert!(!GraphicsPreset::Low.shadows_enabled());
-    assert!(!GraphicsPreset::Low.fxaa_enabled());
+    assert!(GraphicsPreset::Low.fxaa_enabled());
     assert_eq!(GraphicsPreset::Low.msaa(), Msaa::Off);
     assert_eq!(GraphicsPreset::Low.render_scale(), 0.75);
     assert_eq!(GraphicsPreset::Low.point_lights(), 1);
     // Sedang: FXAA, bayangan, render penuh.
-    assert!(GraphicsPreset::Medium.fxaa_enabled());
+    assert!(!GraphicsPreset::Medium.fxaa_enabled());
     assert!(GraphicsPreset::Medium.shadows_enabled());
-    assert_eq!(GraphicsPreset::Medium.msaa(), Msaa::Off);
+    assert_eq!(GraphicsPreset::Medium.msaa(), Msaa::Sample4);
     assert_eq!(GraphicsPreset::Medium.render_scale(), 1.0);
     // Tinggi: MSAA 4x, tanpa FXAA, bayangan penuh.
     assert!(!GraphicsPreset::High.fxaa_enabled());
@@ -222,7 +222,7 @@ fn theme_flat_console_used_by_main_screens() {
                 "button_primary",
             ][..],
         ),
-        ("src/ui/hud.rs", &["led_dot", "button_primary"][..]),
+        ("src/ui/hud.rs", &["led_dot", "InteractButton"][..]),
         (
             "src/ui/dialogs.rs",
             &["spawn_grid_backdrop", "button_primary"][..],

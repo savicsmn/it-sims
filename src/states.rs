@@ -39,6 +39,11 @@ pub enum ActiveOverlay {
     Map,
     RouterConfig,
     Terminal,
+    DeviceManager,
+    /// Layar monitor meja NOC/IT: launcher aplikasi perangkat.
+    Monitor,
+    Store,
+    Arrange,
 }
 
 /// Apakah kontrol pemain (gerak, lihat, interaksi) boleh aktif sekarang.

@@ -6,6 +6,7 @@
 pub mod audio;
 pub mod career;
 pub mod config_ui;
+pub mod device_ui;
 pub mod devices;
 pub mod education;
 pub mod i18n;
@@ -78,6 +79,12 @@ pub fn build_app() -> App {
             primary_window: Some(window),
             ..default()
         })
+        .set(bevy::image::ImagePlugin {
+            default_sampler: bevy::image::ImageSamplerDescriptor {
+                anisotropy_clamp: 8,
+                ..bevy::image::ImageSamplerDescriptor::linear()
+            },
+        })
         .set(RenderPlugin {
             render_creation: RenderCreation::Automatic(Box::new(wgpu_settings)),
             ..default()
@@ -99,6 +106,7 @@ pub fn build_app() -> App {
         .add_plugins(DialogsPlugin)
         .add_plugins(config_ui::ConfigUiPlugin)
         .add_plugins(audio::AudioPlugin)
+        .add_plugins(device_ui::DeviceUiPlugin)
         .init_state::<GameState>()
         .init_state::<states::ShiftPhase>()
         .init_resource::<states::ActiveOverlay>();

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::Lang;
 
 /// Versi format save saat ini. Wajib dinaikkan bila struktur berubah.
-pub const SAVE_VERSION: u32 = 5;
+pub const SAVE_VERSION: u32 = 6;
 
 /// Jumlah slot simpan minimal sesuai SPESIFIKASI-AI.md Bagian 14.
 pub const MAX_SLOTS: usize = 5;
@@ -113,6 +113,15 @@ pub struct SaveData {
     /// Total anggaran yang sudah dibelanjakan di perusahaan ini (M5).
     #[serde(default)]
     pub budget_spent: u32,
+    /// Rack ruang server yang sudah terbeli (awal: network saja).
+    #[serde(default)]
+    pub owned_racks: Vec<String>,
+    /// Susunan rack per slot ruang server (6 slot, "" = kosong).
+    #[serde(default)]
+    pub rack_slots: Vec<String>,
+    /// Penempatan bebas rack: "id:x:z:yaw_deg" di lantai ruang server.
+    #[serde(default)]
+    pub rack_placements: Vec<String>,
 }
 
 fn default_salary_permille() -> u32 {
@@ -151,6 +160,16 @@ impl Default for SaveData {
             competitor_company: String::new(),
             company_transfers: 0,
             salary_permille: 1000,
+            owned_racks: vec!["network".to_string()],
+            rack_slots: vec![
+                "network".to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
+            rack_placements: vec!["network:1.50:-2.92:0".to_string()],
             budget_balance: 0,
             company_upgrades: Vec::new(),
             budget_spent: 0,

@@ -55,6 +55,20 @@ pub enum ButtonKind {
     #[default]
     Normal,
     Primary,
+    /// Tombol terang ala aplikasi desktop (MakroBox WinBox 4).
+    Light,
+    /// Ikon desktop di layar monitor: transparan, hover putih tipis.
+    Desktop,
+    /// Baris menu terang tanpa kotak (sidebar WinBox 4).
+    FlatLight,
+    /// Baris menu terang terpilih (sidebar WinBox 4).
+    FlatLightSelected,
+    /// Tab aktif browser Krom: putih menyatu toolbar.
+    ChromeTabActive,
+    /// Tab tidak aktif browser Krom: abu strip tab.
+    ChromeTab,
+    /// Tombol ikon bulat toolbar Krom: transparan, hover abu.
+    ChromeIcon,
 }
 
 #[derive(Component)]
@@ -316,14 +330,29 @@ pub fn button_visuals(
     >,
 ) {
     for (hovered, pressed, kind, mut bg) in &mut buttons {
-        let primary = kind == Some(&ButtonKind::Primary);
-        let target = match (primary, pressed, hovered.get()) {
-            (true, true, _) => PRIMARY_PRESS,
-            (true, false, true) => PRIMARY_HOVER,
-            (true, false, false) => PRIMARY_BG,
-            (false, true, _) => BUTTON_PRESS,
-            (false, false, true) => BUTTON_HOVER,
-            (false, false, false) => BUTTON_BG,
+        let target = match (kind, pressed, hovered.get()) {
+            (Some(ButtonKind::Light), true, _) => Color::srgb(0.82, 0.90, 0.97),
+            (Some(ButtonKind::Light), false, true) => Color::srgb(0.92, 0.96, 0.99),
+            (Some(ButtonKind::Light), false, false) => Color::srgb(0.97, 0.97, 0.98),
+            (Some(ButtonKind::Desktop), true, _) => Color::srgba(1.0, 1.0, 1.0, 0.28),
+            (Some(ButtonKind::Desktop), false, true) => Color::srgba(1.0, 1.0, 1.0, 0.16),
+            (Some(ButtonKind::Desktop), false, false) => Color::srgba(1.0, 1.0, 1.0, 0.0),
+            (Some(ButtonKind::FlatLight), true, _) => Color::srgb(0.84, 0.90, 0.97),
+            (Some(ButtonKind::FlatLight), false, true) => Color::srgb(0.91, 0.94, 0.98),
+            (Some(ButtonKind::FlatLight), false, false) => Color::srgba(1.0, 1.0, 1.0, 0.0),
+            (Some(ButtonKind::FlatLightSelected), _, _) => Color::srgb(0.84, 0.90, 0.97),
+            (Some(ButtonKind::ChromeTabActive), _, _) => Color::WHITE,
+            (Some(ButtonKind::ChromeTab), _, true) => Color::srgb(0.84, 0.86, 0.89),
+            (Some(ButtonKind::ChromeTab), _, false) => Color::srgba(1.0, 1.0, 1.0, 0.0),
+            (Some(ButtonKind::ChromeIcon), true, _) => Color::srgb(0.85, 0.87, 0.90),
+            (Some(ButtonKind::ChromeIcon), false, true) => Color::srgb(0.93, 0.94, 0.96),
+            (Some(ButtonKind::ChromeIcon), false, false) => Color::srgba(1.0, 1.0, 1.0, 0.0),
+            (Some(ButtonKind::Primary), true, _) => PRIMARY_PRESS,
+            (Some(ButtonKind::Primary), false, true) => PRIMARY_HOVER,
+            (Some(ButtonKind::Primary), false, false) => PRIMARY_BG,
+            (_, true, _) => BUTTON_PRESS,
+            (_, false, true) => BUTTON_HOVER,
+            (_, false, false) => BUTTON_BG,
         };
         if bg.0 != target {
             bg.0 = target;

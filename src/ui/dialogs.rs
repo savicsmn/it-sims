@@ -389,6 +389,55 @@ fn spawn_recap(
                 ));
             }
         });
+        // Store kategori Rack/Perangkat: rack terbeli bertahap.
+        root.spawn((
+            Text::new(locale.t("store.title")),
+            theme::font(15.0),
+            TextColor(theme::ACCENT_WARM),
+        ));
+        root.spawn(Node {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            justify_content: JustifyContent::Center,
+            column_gap: px(8),
+            row_gap: px(8),
+            max_width: px(760),
+            ..default()
+        })
+        .with_children(|row| {
+            for (index, product) in crate::career::racks::RACK_PRODUCTS.iter().enumerate() {
+                let owned = active.data.owned_racks.iter().any(|r| r == product.id);
+                let label = if owned {
+                    format!("{} ({})", product.label, locale.t("store.owned"))
+                } else {
+                    format!(
+                        "{} Rp{}",
+                        product.label,
+                        crate::ui::hud::format_rupiah(product.price)
+                    )
+                };
+                row.spawn((
+                    Button,
+                    bevy::picking::hover::Hovered::default(),
+                    theme::UiButton {
+                        action: UiAction::BuyRack(index),
+                    },
+                    Node {
+                        width: px(360),
+                        min_height: px(48),
+                        padding: UiRect::axes(px(10), px(6)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::BUTTON_BG),
+                    BorderColor::all(theme::BUTTON_BORDER),
+                    children![(Text::new(label), theme::font(14.0), TextColor(theme::TEXT))],
+                ));
+            }
+        });
         // Edukasi M4 dari rekap: belajar/sandbox selalu, ujian promosi
         // hanya bila eligible; bila tidak, tampilkan syaratnya.
         root.spawn(Node {
@@ -632,7 +681,9 @@ pub fn handle_phase_actions(
                 }
             }
             UiAction::OpenMap => {
-                if current_phase == ShiftPhase::Working && *overlay == ActiveOverlay::None {
+                if current_phase == ShiftPhase::Working
+                    && matches!(*overlay, ActiveOverlay::None | ActiveOverlay::Monitor)
+                {
                     *overlay = ActiveOverlay::Map;
                     // Membuka dashboard menyelesaikan task rutin dashboard.
                     let gained = try_resolve_with_action(
@@ -749,15 +800,16 @@ pub fn handle_interact_action(
     if actions.is_empty() {
         return;
     }
+    let Some(target) = interaction.target else {
+        return;
+    };
     if *state.get() != GameState::Shift
         || *phase.get() != ShiftPhase::Working
         || *overlay != ActiveOverlay::None
-        || !interaction.router_in_range
     {
         return;
     }
-    // Task fisik (kabel/AP/SFP/OLT/stok) selesai lewat interaksi perangkat;
-    // mini-game tangan menyusul M4. Task lain membuka form config.
+    // Task fisik selesai lewat interaksi perangkat yang relevan.
     let gained = try_resolve_with_action(
         TaskAction::Interact,
         &mut active,
@@ -771,8 +823,24 @@ pub fn handle_interact_action(
         toast.show_text(locale.t_params("task.resolved_toast", &[("xp", gained.to_string())]));
         return;
     }
-    form.open(&router);
-    *overlay = ActiveOverlay::RouterConfig;
+    if target == crate::player::interact::DeviceTarget::Monitor {
+        // Aplikasi perangkat hanya dari monitor meja NOC/IT.
+        *overlay = ActiveOverlay::Monitor;
+        return;
+    }
+    match target.minigame() {
+        // Router fisik: periksa perangkat (form config ringkas).
+        // MakroBox dkk. dibuka dari monitor, bukan dari rack/router.
+        // Perangkat lain: mini-game tangan yang relevan.
+        None => {
+            form.open(&router);
+            *overlay = ActiveOverlay::RouterConfig;
+        }
+        Some(kind) => {
+            pending.push(UiAction::EduOpen);
+            pending.push(UiAction::MinigameOpen(kind));
+        }
+    }
 }
 
 pub struct DialogsPlugin;

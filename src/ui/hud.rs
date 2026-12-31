@@ -26,6 +26,10 @@ pub enum HudField {
     Toast,
 }
 
+/// Tombol sentuh Interaksi: hanya tampil saat perangkat dalam jangkauan.
+#[derive(Component)]
+pub struct InteractButton;
+
 #[derive(Component)]
 pub struct JoystickBase;
 #[derive(Component)]
@@ -156,7 +160,8 @@ pub fn spawn_hud(mut commands: Commands) {
                 ..default()
             },))
                 .with_children(|row| {
-                    row.spawn(theme::button_i18n(UiAction::OpenMap, "hud.map", 100.0));
+                    // Aplikasi perangkat, dashboard/peta, dan terminal
+                    // dibuka dari monitor meja NOC/IT, bukan tombol HUD.
                     row.spawn(theme::button_i18n(UiAction::ShiftPause, "hud.pause", 100.0));
                 });
 
@@ -194,39 +199,38 @@ pub fn spawn_hud(mut commands: Commands) {
                 )],
             ));
 
-            // Prompt interaksi di tengah bawah.
-            root.spawn(Node {
-                position_type: PositionType::Absolute,
-                left: percent(50),
-                bottom: px(92),
-                margin: UiRect::left(px(-170)),
-                width: px(340),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(4),
-                ..default()
-            })
-            .with_children(|prompt| {
-                prompt.spawn((
-                    HudField::Prompt,
-                    Text::new(""),
-                    theme::font(15.0),
-                    TextColor(theme::TEXT),
-                ));
-            });
-
-            // Tombol Interaksi kanan bawah (untuk sentuh).
+            // Prompt = tombol sentuh besar kanan bawah (mobile-first).
+            // Labelnya nama perangkat, tampil hanya saat target dekat;
+            // tidak ada teks keyboard di HUD. Desktop tetap bisa E.
             root.spawn((
+                bevy::ui_widgets::Button,
+                bevy::picking::hover::Hovered::default(),
+                theme::UiButton {
+                    action: UiAction::Interact,
+                },
+                theme::ButtonKind::Primary,
+                InteractButton,
                 Node {
                     position_type: PositionType::Absolute,
-                    right: px(26),
-                    bottom: px(30),
+                    right: px(theme::SAFE_INSET + 8.0),
+                    bottom: px(theme::SAFE_INSET + 12.0),
+                    width: px(280),
+                    min_height: px(64),
+                    padding: UiRect::axes(px(theme::SPACE_LG), px(theme::SPACE_SM)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
+                    display: Display::None,
                     ..default()
                 },
-                children![theme::button_primary(
-                    UiAction::Interact,
-                    "hud.interact",
-                    150.0
+                BackgroundColor(theme::PRIMARY_BG),
+                BorderColor::all(theme::PRIMARY_BG),
+                children![(
+                    HudField::Prompt,
+                    Text::new(""),
+                    theme::font(19.0),
+                    TextColor(theme::PRIMARY_TEXT),
                 )],
             ));
 
@@ -277,7 +281,16 @@ pub fn refresh_hud(
     overlay: Res<ActiveOverlay>,
     mut toast: ResMut<Toast>,
     time: Res<Time>,
-    mut roots: Query<&mut Node, (With<HudUi>, Without<JoystickKnob>, Without<JoystickBase>)>,
+    mut roots: Query<
+        &mut Node,
+        (
+            With<HudUi>,
+            Without<JoystickKnob>,
+            Without<JoystickBase>,
+            Without<InteractButton>,
+        ),
+    >,
+    mut interact_buttons: Query<&mut Node, With<InteractButton>>,
     mut texts: Query<(&HudField, &mut Text)>,
 ) {
     if *state.get() != GameState::Shift {
@@ -294,6 +307,19 @@ pub fn refresh_hud(
     }
     if !show {
         return;
+    }
+    // Tombol Interaksi hanya saat perangkat dalam jangkauan dan
+    // tidak ada overlay; diperbarui sebelum cache teks.
+    let interact_visible = interaction.target.is_some() && *overlay == ActiveOverlay::None;
+    for mut node in &mut interact_buttons {
+        let target = if interact_visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != target {
+            node.display = target;
+        }
     }
 
     // Event-driven HUD (skill game-ui-ux + syarat ringan): teks hanya
@@ -317,7 +343,7 @@ pub fn refresh_hud(
         mix(incident.status as u64);
         mix(u64::from(plan.done));
         mix(u64::from(plan.total()));
-        mix(u64::from(interaction.router_in_range));
+        mix(interaction.target.map_or(0, |t| t as u64 + 1));
         mix(u64::from(*overlay == ActiveOverlay::None));
         mix(if toast.remaining > 0.0 { 1 } else { 0 });
         h
@@ -435,18 +461,15 @@ pub fn refresh_hud(
         }
     };
 
-    let prompt_line = if interaction.router_in_range && *overlay == ActiveOverlay::None {
-        if cfg!(target_os = "android") {
-            locale.t("hud.prompt.router")
-        } else {
-            format!(
-                "{} - {}",
-                locale.t("hud.prompt.router"),
-                locale.t("hud.prompt.desktop")
-            )
-        }
-    } else {
-        String::new()
+    // Label tombol sentuh: "Interaksi - Periksa Rack Server".
+    // Mobile-first, tanpa instruksi keyboard di platform mana pun.
+    let prompt_line = match interaction.target {
+        Some(target) if *overlay == ActiveOverlay::None => format!(
+            "{} - {}",
+            locale.t("hud.interact"),
+            locale.t(target.prompt_key())
+        ),
+        _ => String::new(),
     };
 
     let toast_line = if toast.remaining > 0.0 {

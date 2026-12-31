@@ -391,7 +391,7 @@ fn kepala_budget_grant_spend_and_effects() {
 
 #[test]
 fn save_v4_migrates_to_v5_with_company_defaults() {
-    assert_eq!(SAVE_VERSION, 5);
+    assert_eq!(SAVE_VERSION, 6);
     let mut value = serde_json::to_value(SaveData::default()).unwrap();
     value["save_version"] = serde_json::json!(4);
     let obj = value.as_object_mut().unwrap();
@@ -407,7 +407,7 @@ fn save_v4_migrates_to_v5_with_company_defaults() {
         obj.remove(field);
     }
     let migrated = migrate_value(value).expect("save v4 harus termigrasi ke v5");
-    assert_eq!(migrated.save_version, 5);
+    assert_eq!(migrated.save_version, 6);
     assert_eq!(migrated.salary_permille, 1000);
     assert!(migrated.competitor_company.is_empty());
     assert_eq!(migrated.company_transfers, 0);

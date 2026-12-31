@@ -188,7 +188,7 @@ fn save_v2_migrates_to_v3_with_defaults() {
     obj.remove("fired_count");
     let migrated = migrate_value(value).expect("save v2 harus termigrasi");
     assert_eq!(migrated.save_version, SAVE_VERSION);
-    assert_eq!(SAVE_VERSION, 5);
+    assert_eq!(SAVE_VERSION, 6);
     assert!(migrated.task_history.is_empty());
     assert!(migrated.owned_tools.is_empty());
 }

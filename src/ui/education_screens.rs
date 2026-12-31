@@ -30,6 +30,7 @@ use crate::education::sandbox::SandboxSession;
 use crate::i18n::Locale;
 use crate::incidents::TaskAction;
 use crate::minigames::cable::{CableGame, T568B_KEYS};
+use crate::minigames::drag::{CableDrag, DragRelease};
 use crate::minigames::fiber::FiberGame;
 use crate::minigames::psu::PsuGame;
 use crate::minigames::record_minigame;
@@ -56,6 +57,13 @@ enum EduPage {
     Minigame(u8),
 }
 
+/// Node konektor kabel yang diseret jari di papan mini-game.
+#[derive(Component)]
+pub struct DragConnectorNode;
+/// Titik spline kabel seret (indeks 0..12).
+#[derive(Component)]
+pub struct DragDotNode(pub usize);
+
 /// Akar overlay edukasi (dibangun ulang hanya saat signature berubah).
 #[derive(Component)]
 pub struct EduUi;
@@ -81,6 +89,11 @@ pub struct EduScreen {
 }
 
 impl EduScreen {
+    /// Apakah overlay edukasi sedang terbuka (gerak pemain dikunci).
+    pub fn is_open(&self) -> bool {
+        !self.stack.is_empty()
+    }
+
     fn top(&self) -> Option<EduPage> {
         self.stack.last().copied()
     }
@@ -114,6 +127,7 @@ pub fn handle_edu_actions(
     mut active: ResMut<ActiveGame>,
     dir: Res<DataDir>,
     locale: Res<Locale>,
+    mut drag: ResMut<CableDrag>,
 ) {
     let actions = pending.take_where(|action| {
         matches!(
@@ -346,6 +360,7 @@ pub fn handle_edu_actions(
                 }
                 screen.stack.push(EduPage::Minigame(kind));
                 screen.message.clear();
+                drag.reset();
             }
             UiAction::MinigameStep(step) => {
                 let kind = match screen.top() {
@@ -406,6 +421,7 @@ pub fn handle_edu_actions(
                     _ => {}
                 }
                 screen.message.clear();
+                drag.reset();
             }
             _ => {}
         }
@@ -1000,6 +1016,13 @@ fn spawn_minigame(panel: &mut ChildSpawnerCommands, locale: &Locale, screen: &Ed
             );
         }
     }
+    // Papan seret kabel: fiber langkah colok dan kabel LAN bisa
+    // diseret pakai jari ke port; tombol langkah tetap alternatif.
+    let drag_active = !done && ((kind == 0 && step == 2) || kind == 2);
+    if drag_active {
+        text(panel, locale.t("minigame.drag.hint"), 13.0, theme::ACCENT);
+        spawn_drag_board(panel, locale);
+    }
     if !done {
         let order = step_display_order(total, kind);
         let per_row = if kind == 2 { 4 } else { 2 };
@@ -1020,6 +1043,178 @@ fn spawn_minigame(panel: &mut ChildSpawnerCommands, locale: &Locale, screen: &Ed
     row(panel, |cells| {
         label_button(cells, UiAction::MinigameReset, locale.t("minigame.reset"));
     });
+}
+
+/// Papan seret kabel: jangkar kiri, spline titik, konektor, port kanan.
+fn spawn_drag_board(panel: &mut ChildSpawnerCommands, locale: &Locale) {
+    panel
+        .spawn((
+            Node {
+                width: percent(100),
+                height: px(150),
+                position_type: PositionType::Relative,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(theme::RADIUS)),
+                ..default()
+            },
+            BackgroundColor(theme::PANEL_LIGHT),
+            BorderColor::all(theme::BUTTON_BORDER),
+        ))
+        .with_children(|board| {
+            for i in 0..12 {
+                board.spawn((
+                    DragDotNode(i),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: percent(10.0 + i as f32 * 1.2),
+                        top: percent(62),
+                        width: px(10),
+                        height: px(10),
+                        border_radius: BorderRadius::all(px(5)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::ACCENT_WARM),
+                ));
+            }
+            // Port tujuan kanan.
+            board
+                .spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: percent(6),
+                        top: percent(38),
+                        width: px(76),
+                        height: px(64),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::PANEL),
+                    BorderColor::all(theme::OK),
+                ))
+                .with_children(|port| {
+                    port.spawn((
+                        Text::new(locale.t("minigame.drag.port")),
+                        theme::font(14.0),
+                        TextColor(theme::OK),
+                    ));
+                });
+            // Konektor yang diseret (target sentuh besar).
+            board.spawn((
+                DragConnectorNode,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(16),
+                    top: percent(42),
+                    width: px(64),
+                    height: px(52),
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
+                    ..default()
+                },
+                BackgroundColor(theme::PRIMARY_BG),
+                BorderColor::all(theme::TEXT),
+            ));
+        });
+}
+
+/// Baca sentuhan/mouse untuk seret kabel saat mini-game fiber
+/// langkah colok atau kabel LAN aktif. Lepas di port = langkah benar.
+#[allow(clippy::too_many_arguments)]
+fn read_cable_drag(
+    windows: Query<&Window>,
+    mut touches: MessageReader<bevy::input::touch::TouchInput>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    screen: Res<EduScreen>,
+    mut drag: ResMut<CableDrag>,
+    mut pending: ResMut<PendingAction>,
+    mut mouse_was_down: Local<bool>,
+) {
+    use bevy::input::touch::TouchPhase;
+    let (active, correct_step) = match screen.top() {
+        Some(EduPage::Minigame(0)) => (
+            screen
+                .fiber
+                .as_ref()
+                .is_some_and(|g| g.step == 2 && !g.done),
+            2,
+        ),
+        Some(EduPage::Minigame(2)) => (
+            screen.cable.as_ref().is_some_and(|g| !g.done),
+            screen.cable.as_ref().map_or(0, |g| g.placed.len()),
+        ),
+        _ => (false, 0),
+    };
+    if !active {
+        touches.clear();
+        return;
+    }
+    let Ok(window) = windows.single() else {
+        touches.clear();
+        return;
+    };
+    let size = Vec2::new(window.width().max(1.0), window.height().max(1.0));
+    let mut release = false;
+    for touch in touches.read() {
+        let pos = touch.position / size;
+        match touch.phase {
+            TouchPhase::Started => {
+                drag.grab(pos);
+            }
+            TouchPhase::Moved => drag.drag_to(pos),
+            TouchPhase::Ended | TouchPhase::Canceled => release = true,
+        }
+    }
+    // Mouse untuk desktop/tes: tahan-seret-lepas sama seperti jari.
+    let down = mouse.pressed(MouseButton::Left);
+    if let Some(cursor) = window.cursor_position() {
+        let pos = cursor / size;
+        if down && !*mouse_was_down {
+            drag.grab(pos);
+        } else if down {
+            drag.drag_to(pos);
+        }
+    }
+    if !down && *mouse_was_down {
+        release = true;
+    }
+    *mouse_was_down = down;
+    if release && drag.release() == DragRelease::Locked {
+        pending.push(UiAction::MinigameStep(correct_step));
+    }
+}
+
+/// Perbarui posisi konektor + spline hanya saat state seret berubah.
+fn refresh_drag_board(
+    drag: Res<CableDrag>,
+    mut connector: Query<&mut Node, (With<DragConnectorNode>, Without<DragDotNode>)>,
+    mut dots: Query<(&DragDotNode, &mut Node), Without<DragConnectorNode>>,
+) {
+    if !drag.is_changed() {
+        return;
+    }
+    // Fraksi layar -> persen papan (panel ~86% lebar, papan di tengah).
+    let to_board = |p: Vec2| {
+        Vec2::new(
+            ((p.x - 0.07) / 0.86 * 100.0).clamp(0.0, 96.0),
+            ((p.y - 0.52) / 0.28 * 100.0).clamp(0.0, 92.0),
+        )
+    };
+    let c = to_board(drag.pos);
+    for mut node in &mut connector {
+        node.left = percent(c.x - 4.0);
+        node.top = percent(c.y - 8.0);
+    }
+    let points = drag.spline_points(12);
+    for (dot, mut node) in &mut dots {
+        if let Some(point) = points.get(dot.0) {
+            let b = to_board(*point);
+            node.left = percent(b.x);
+            node.top = percent(b.y);
+        }
+    }
 }
 
 /// Signature semua yang tampil; render ulang hanya bila berubah.
@@ -1201,6 +1396,16 @@ pub struct EducationScreensPlugin;
 impl Plugin for EducationScreensPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EduScreen>()
-            .add_systems(Update, (handle_edu_actions, render_edu_screen).chain());
+            .init_resource::<CableDrag>()
+            .add_systems(
+                Update,
+                (
+                    read_cable_drag,
+                    handle_edu_actions,
+                    render_edu_screen,
+                    refresh_drag_board,
+                )
+                    .chain(),
+            );
     }
 }

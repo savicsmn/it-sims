@@ -396,6 +396,7 @@ pub fn accept_offer(
     data.budget_balance = 0;
     data.budget_spent = 0;
     data.company_upgrades.clear();
+    super::racks::ensure_starting_racks(data);
     if data.reputation <= 0 {
         data.reputation = REHIRE_REPUTATION;
     }
