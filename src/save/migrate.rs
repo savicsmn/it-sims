@@ -131,6 +131,10 @@ pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
 /// (mis. suntingan manual), petakan tingkat jabatan ke jalur yang dipilih
 /// dan perusahaan ke perusahaan awal jalur itu, tanpa mengubah progres.
 fn normalize_path(data: &mut SaveData) {
+    // Nilai suntingan/rusak dijepit ke rentang aman, progres tidak dihapus.
+    data.reputation = data.reputation.clamp(0, 100);
+    data.day = data.day.max(1);
+    data.salary_permille = data.salary_permille.clamp(100, 5000);
     let level = crate::career::promotion::rank_level(&data.rank) as usize;
     match data.path {
         CareerPath::OfficeIt => {

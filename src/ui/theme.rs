@@ -1,4 +1,9 @@
-//! Palet gelap netral + aksen teal/oranye dan helper widget UI.
+//! Bahasa desain tunggal IT SIMS (M7): console NOC flat dan fungsional.
+//!
+//! Warna solid terbatas, panel datar berborder 1px, sudut kecil konsisten,
+//! tipografi tegas, spacing kelipatan 4, tombol sentuh besar, aksen LED
+//! seperlunya, latar polos dengan grid sangat tipis dari node UI sendiri.
+//! Tanpa latar fotorealistik hasil generate, glow, panel kaca, dekorasi ramai.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -8,64 +13,68 @@ use bevy::ui_widgets::{Activate, Button};
 use super::actions::{PendingAction, UiAction};
 use crate::i18n::I18nText;
 
-/// Warna latar utama.
-pub const BG: Color = Color::srgb(0.045, 0.06, 0.08);
-/// Panel kartu.
-pub const PANEL: Color = Color::srgb(0.085, 0.11, 0.14);
-/// Panel lebih terang.
-pub const PANEL_LIGHT: Color = Color::srgb(0.12, 0.155, 0.195);
-/// Aksen teal.
-pub const ACCENT: Color = Color::srgb(0.16, 0.78, 0.72);
-/// Aksen oranye.
-pub const ACCENT_WARM: Color = Color::srgb(0.96, 0.62, 0.2);
-/// Teks utama.
-pub const TEXT: Color = Color::srgb(0.93, 0.96, 0.98);
-/// Teks redup.
-pub const TEXT_DIM: Color = Color::srgb(0.62, 0.69, 0.75);
-/// Bahaya / gagal.
-pub const DANGER: Color = Color::srgb(0.92, 0.3, 0.3);
-/// Sukses.
-pub const OK: Color = Color::srgb(0.32, 0.84, 0.5);
+pub const BG: Color = Color::srgb(0.043, 0.063, 0.075);
+pub const PANEL: Color = Color::srgb(0.075, 0.102, 0.122);
+pub const PANEL_LIGHT: Color = Color::srgb(0.106, 0.145, 0.173);
+pub const GRID_LINE: Color = Color::srgb(0.075, 0.106, 0.125);
+pub const OVERLAY: Color = Color::srgba(0.027, 0.043, 0.055, 0.94);
+pub const ACCENT: Color = Color::srgb(0.18, 0.78, 0.70);
+pub const ACCENT_WARM: Color = Color::srgb(0.95, 0.62, 0.22);
+pub const TEXT: Color = Color::srgb(0.93, 0.96, 0.97);
+pub const TEXT_DIM: Color = Color::srgb(0.66, 0.73, 0.78);
+pub const DANGER: Color = Color::srgb(0.93, 0.36, 0.34);
+pub const OK: Color = Color::srgb(0.35, 0.85, 0.52);
+pub const BUTTON_BG: Color = Color::srgb(0.118, 0.161, 0.196);
+pub const BUTTON_HOVER: Color = Color::srgb(0.157, 0.216, 0.259);
+pub const BUTTON_PRESS: Color = Color::srgb(0.10, 0.42, 0.40);
+pub const BUTTON_BORDER: Color = Color::srgb(0.235, 0.333, 0.388);
+pub const PRIMARY_BG: Color = Color::srgb(0.13, 0.66, 0.59);
+pub const PRIMARY_HOVER: Color = Color::srgb(0.17, 0.76, 0.68);
+pub const PRIMARY_PRESS: Color = Color::srgb(0.09, 0.50, 0.45);
+pub const PRIMARY_TEXT: Color = Color::srgb(0.02, 0.07, 0.07);
 
-pub const BUTTON_BG: Color = Color::srgb(0.13, 0.18, 0.22);
-pub const BUTTON_HOVER: Color = Color::srgb(0.17, 0.25, 0.3);
-pub const BUTTON_PRESS: Color = Color::srgb(0.12, 0.42, 0.4);
-pub const BUTTON_BORDER: Color = Color::srgb(0.25, 0.36, 0.42);
+pub const RADIUS: f32 = 4.0;
+pub const SAFE_INSET: f32 = 18.0;
+pub const TOUCH_MIN: f32 = 54.0;
+pub const SPACE_XS: f32 = 4.0;
+pub const SPACE_SM: f32 = 8.0;
+pub const SPACE_MD: f32 = 12.0;
+pub const SPACE_LG: f32 = 18.0;
+pub const SPACE_XL: f32 = 28.0;
+pub const FONT_MIN: f32 = 12.0;
+pub const FONT_BODY: f32 = 15.0;
+pub const FONT_TITLE: f32 = 30.0;
 
-/// Penanda tombol yang membawa aksi UI.
 #[derive(Component, Debug, Clone)]
 pub struct UiButton {
     pub action: UiAction,
 }
 
-/// Akar UI layar menu (dibersihkan saat keluar state).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ButtonKind {
+    #[default]
+    Normal,
+    Primary,
+}
+
 #[derive(Component)]
 pub struct ScreenUi;
-
-/// Akar overlay di dalam shift (peta, form, jeda, briefing, rekap).
 #[derive(Component)]
 pub struct OverlayUi;
-
-/// Akar HUD gameplay.
 #[derive(Component)]
 pub struct HudUi;
-
-/// Akar overlay modal saat Working (peta, form router).
 #[derive(Component)]
 pub struct ModalUi;
-
-/// Akar overlay fase shift (briefing, jeda, rekap).
 #[derive(Component)]
 pub struct PhaseUi;
 
 pub fn font(size: f32) -> TextFont {
     TextFont {
-        font_size: FontSize::Px(size),
+        font_size: FontSize::Px(size.max(FONT_MIN)),
         ..default()
     }
 }
 
-/// Teks statis berpenanda i18n.
 pub fn i18n_label(key: &'static str, size: f32, color: Color) -> impl Bundle {
     (
         Text::new(""),
@@ -75,80 +84,215 @@ pub fn i18n_label(key: &'static str, size: f32, color: Color) -> impl Bundle {
     )
 }
 
-/// Teks dinamis (diisi sistem lain).
 pub fn dyn_label(text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(text.into()), font(size), TextColor(color))
 }
 
-/// Tombol dengan label statis i18n.
+pub fn screen_root() -> Node {
+    Node {
+        width: percent(100),
+        height: percent(100),
+        position_type: PositionType::Absolute,
+        left: px(0),
+        top: px(0),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        row_gap: px(SPACE_SM),
+        padding: UiRect::all(px(SAFE_INSET)),
+        ..default()
+    }
+}
+
+pub fn panel_node(max_width: f32) -> Node {
+    Node {
+        width: percent(100),
+        max_width: px(max_width),
+        flex_direction: FlexDirection::Column,
+        row_gap: px(SPACE_SM),
+        padding: UiRect::all(px(SPACE_LG)),
+        border: UiRect::all(px(1)),
+        border_radius: BorderRadius::all(px(RADIUS)),
+        ..default()
+    }
+}
+
+/// Grid latar sangat tipis dari node UI sendiri (bukan gambar).
+/// Panggil pertama di akar layar; node absolut tidak mengganggu flex.
+pub fn spawn_grid_backdrop(parent: &mut ChildSpawnerCommands) {
+    for i in 1..10 {
+        parent.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: percent(i as f32 * 10.0),
+                top: px(0),
+                width: px(1),
+                height: percent(100),
+                ..default()
+            },
+            BackgroundColor(GRID_LINE),
+        ));
+    }
+    for i in 1..6 {
+        parent.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: percent(i as f32 * 16.66),
+                width: percent(100),
+                height: px(1),
+                ..default()
+            },
+            BackgroundColor(GRID_LINE),
+        ));
+    }
+}
+
+pub fn led_dot(color: Color) -> impl Bundle {
+    (
+        Node {
+            width: px(9),
+            height: px(9),
+            border_radius: BorderRadius::all(px(2)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(color),
+    )
+}
+
+/// Bar header console: LED + judul di kiri, status di kanan.
+pub fn spawn_console_header(
+    parent: &mut ChildSpawnerCommands,
+    title_key: &'static str,
+    status_key: &'static str,
+) {
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                max_width: px(1020),
+                min_height: px(46),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(SPACE_MD),
+                padding: UiRect::axes(px(SPACE_LG), px(SPACE_SM)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(RADIUS)),
+                ..default()
+            },
+            BackgroundColor(PANEL),
+            BorderColor::all(BUTTON_BORDER),
+        ))
+        .with_children(|bar| {
+            bar.spawn(led_dot(OK));
+            bar.spawn(led_dot(ACCENT));
+            bar.spawn(led_dot(ACCENT_WARM));
+            bar.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    ..default()
+                },
+                children![i18n_label(title_key, 17.0, TEXT)],
+            ));
+            bar.spawn(i18n_label(status_key, 13.0, TEXT_DIM));
+        });
+}
+
+pub fn spawn_status_row(
+    parent: &mut ChildSpawnerCommands,
+    color: Color,
+    key: &'static str,
+    size: f32,
+    text_color: Color,
+) {
+    parent
+        .spawn(Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(SPACE_MD),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(led_dot(color));
+            row.spawn(i18n_label(key, size, text_color));
+        });
+}
+
+fn button_node(width: f32) -> Node {
+    Node {
+        width: px(width),
+        min_height: px(TOUCH_MIN),
+        padding: UiRect::axes(px(SPACE_LG), px(SPACE_SM)),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        border: UiRect::all(px(1)),
+        border_radius: BorderRadius::all(px(RADIUS)),
+        ..default()
+    }
+}
+
 pub fn button_i18n(action: UiAction, key: &'static str, width: f32) -> impl Bundle {
-    let bg = BUTTON_BG;
     (
         Button,
         Hovered::default(),
         UiButton { action },
-        Node {
-            width: px(width),
-            min_height: px(52),
-            padding: UiRect::axes(px(16), px(10)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
-            ..default()
-        },
-        BackgroundColor(bg),
+        ButtonKind::Normal,
+        button_node(width),
+        BackgroundColor(BUTTON_BG),
         BorderColor::all(BUTTON_BORDER),
-        children![i18n_label(key, 20.0, TEXT)],
+        children![i18n_label(key, 19.0, TEXT)],
     )
 }
 
-/// Tombol dengan label teks jadi (dinamis).
+pub fn button_primary(action: UiAction, key: &'static str, width: f32) -> impl Bundle {
+    (
+        Button,
+        Hovered::default(),
+        UiButton { action },
+        ButtonKind::Primary,
+        button_node(width),
+        BackgroundColor(PRIMARY_BG),
+        BorderColor::all(PRIMARY_BG),
+        children![i18n_label(key, 20.0, PRIMARY_TEXT)],
+    )
+}
+
 pub fn button_text(action: UiAction, text: impl Into<String>, width: f32) -> impl Bundle {
-    let bg = BUTTON_BG;
     (
         Button,
         Hovered::default(),
         UiButton { action },
-        Node {
-            width: px(width),
-            min_height: px(52),
-            padding: UiRect::axes(px(16), px(10)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
-            ..default()
-        },
-        BackgroundColor(bg),
+        ButtonKind::Normal,
+        button_node(width),
+        BackgroundColor(BUTTON_BG),
         BorderColor::all(BUTTON_BORDER),
-        children![dyn_label(text, 20.0, TEXT)],
+        children![dyn_label(text, 18.0, TEXT)],
     )
 }
 
-/// Tombol khusus keypad angka form config (lebih ringkas).
 pub fn button_keypad(action: UiAction, text: impl Into<String>) -> impl Bundle {
-    let bg = PANEL_LIGHT;
     (
         Button,
         Hovered::default(),
         UiButton { action },
+        ButtonKind::Normal,
         Node {
-            width: px(64),
-            min_height: px(48),
+            width: px(66),
+            min_height: px(50),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(RADIUS)),
             ..default()
         },
-        BackgroundColor(bg),
+        BackgroundColor(PANEL_LIGHT),
         BorderColor::all(BUTTON_BORDER),
-        children![dyn_label(text, 22.0, TEXT)],
+        children![dyn_label(text, 21.0, TEXT)],
     )
 }
 
-/// Observer global: tombol `Activate` mengisi `PendingAction`.
 pub fn on_activate(
     activate: On<Activate>,
     buttons: Query<&UiButton>,
@@ -159,17 +303,27 @@ pub fn on_activate(
     }
 }
 
-/// Efek hover/tekan untuk semua tombol.
+#[allow(clippy::type_complexity)]
 pub fn button_visuals(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &mut BackgroundColor), With<Button>>,
+    mut buttons: Query<
+        (
+            &Hovered,
+            Has<Pressed>,
+            Option<&ButtonKind>,
+            &mut BackgroundColor,
+        ),
+        With<Button>,
+    >,
 ) {
-    for (hovered, pressed, mut bg) in &mut buttons {
-        let target = if pressed {
-            BUTTON_PRESS
-        } else if hovered.get() {
-            BUTTON_HOVER
-        } else {
-            BUTTON_BG
+    for (hovered, pressed, kind, mut bg) in &mut buttons {
+        let primary = kind == Some(&ButtonKind::Primary);
+        let target = match (primary, pressed, hovered.get()) {
+            (true, true, _) => PRIMARY_PRESS,
+            (true, false, true) => PRIMARY_HOVER,
+            (true, false, false) => PRIMARY_BG,
+            (false, true, _) => BUTTON_PRESS,
+            (false, false, true) => BUTTON_HOVER,
+            (false, false, false) => BUTTON_BG,
         };
         if bg.0 != target {
             bg.0 = target;
@@ -177,7 +331,6 @@ pub fn button_visuals(
     }
 }
 
-/// Sistem generik untuk membersihkan entity berpenanda.
 pub fn despawn_marked<T: Component>(mut commands: Commands, roots: Query<Entity, With<T>>) {
     for entity in &roots {
         commands.entity(entity).despawn();

@@ -8,6 +8,7 @@ pub enum UiAction {
     // Menu utama & pengaturan
     GoSlotSelect,
     GoSettings,
+    GoAbout,
     QuitApp,
     GoMainMenu,
     // Pilih slot & buat karakter

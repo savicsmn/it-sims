@@ -466,7 +466,7 @@ fn flex_button(
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(8)),
+                border_radius: BorderRadius::all(px(theme::RADIUS)),
                 ..default()
             },
             BackgroundColor(theme::BUTTON_BG),
@@ -712,7 +712,7 @@ fn spawn_glossary(panel: &mut ChildSpawnerCommands, locale: &Locale, page: usize
                             row_gap: px(2),
                             padding: UiRect::all(px(10)),
                             border: UiRect::all(px(1)),
-                            border_radius: BorderRadius::all(px(8)),
+                            border_radius: BorderRadius::all(px(theme::RADIUS)),
                             ..default()
                         },
                         BackgroundColor(theme::PANEL_LIGHT),
@@ -1130,7 +1130,7 @@ pub fn render_edu_screen(
                 padding: UiRect::all(px(SAFE_INSET)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.02, 0.03, 0.04, 0.92)),
+            BackgroundColor(theme::OVERLAY),
             GlobalZIndex(50),
             EduUi,
         ))
@@ -1144,7 +1144,7 @@ pub fn render_edu_screen(
                     row_gap: px(7),
                     padding: UiRect::all(px(14)),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(10)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     ..default()
                 },
                 BackgroundColor(theme::PANEL),
@@ -1153,6 +1153,7 @@ pub fn render_edu_screen(
             .with_children(|panel| {
                 // Header: judul mengisi ruang, Kembali (stack>1) + Tutup.
                 row(panel, |cells| {
+                    cells.spawn(theme::led_dot(theme::ACCENT));
                     cells.spawn((
                         Node {
                             flex_grow: 1.0,

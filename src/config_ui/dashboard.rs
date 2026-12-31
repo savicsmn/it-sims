@@ -40,7 +40,7 @@ pub fn spawn_dashboard_ui(
                 padding: UiRect::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.01, 0.02, 0.82)),
+            BackgroundColor(theme::OVERLAY),
             ModalUi,
         ))
         .id();
@@ -56,7 +56,7 @@ pub fn spawn_dashboard_ui(
                     row_gap: px(8),
                     padding: UiRect::all(px(14)),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(10)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     overflow: Overflow::clip(),
                     ..default()
                 },
@@ -74,6 +74,11 @@ pub fn spawn_dashboard_ui(
                         ..default()
                     })
                     .with_children(|header| {
+                        header.spawn(theme::led_dot(if healthy {
+                            theme::OK
+                        } else {
+                            theme::DANGER
+                        }));
                         header.spawn((
                             Text::new(locale.t("dashboard.title")),
                             theme::font(20.0),
@@ -121,7 +126,7 @@ pub fn spawn_dashboard_ui(
                                 row_gap: px(4),
                                 padding: UiRect::all(px(8)),
                                 border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(8)),
+                                border_radius: BorderRadius::all(px(theme::RADIUS)),
                                 ..default()
                             },
                             BackgroundColor(theme::PANEL_LIGHT),
@@ -144,7 +149,7 @@ pub fn spawn_dashboard_ui(
                                     link.latency_ms,
                                     link.packet_loss_pct
                                 );
-                                left.spawn((Text::new(line), theme::font(11.0), TextColor(color)));
+                                left.spawn((Text::new(line), theme::font(12.0), TextColor(color)));
                             }
                         });
 
@@ -157,7 +162,7 @@ pub fn spawn_dashboard_ui(
                                 row_gap: px(4),
                                 padding: UiRect::all(px(8)),
                                 border: UiRect::all(px(1)),
-                                border_radius: BorderRadius::all(px(8)),
+                                border_radius: BorderRadius::all(px(theme::RADIUS)),
                                 ..default()
                             },
                             BackgroundColor(theme::PANEL_LIGHT),
@@ -233,7 +238,7 @@ pub fn spawn_dashboard_ui(
                             };
                             right.spawn((
                                 Text::new(alert_text),
-                                theme::font(11.0),
+                                theme::font(12.0),
                                 TextColor(theme::TEXT_DIM),
                             ));
                         });

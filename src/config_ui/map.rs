@@ -149,7 +149,7 @@ pub fn spawn_map_nodes_row(parent: &mut ChildSpawnerCommands, snapshot: &MapSnap
                         row_gap: px(2),
                         padding: UiRect::axes(px(6), px(7)),
                         border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(7)),
+                        border_radius: BorderRadius::all(px(theme::RADIUS)),
                         ..default()
                     },
                     BackgroundColor(theme::PANEL_LIGHT),
@@ -162,10 +162,10 @@ pub fn spawn_map_nodes_row(parent: &mut ChildSpawnerCommands, snapshot: &MapSnap
                         ),
                         (
                             Text::new(format!("{} | V{}", node.ip_text, node.vlan)),
-                            theme::font(10.0),
+                            theme::font(12.0),
                             TextColor(theme::TEXT_DIM),
                         ),
-                        (Text::new(badge), theme::font(11.0), TextColor(color)),
+                        (Text::new(badge), theme::font(12.0), TextColor(color)),
                     ],
                 ));
             }

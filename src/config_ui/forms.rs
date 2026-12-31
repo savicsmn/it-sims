@@ -270,7 +270,7 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                 padding: UiRect::all(px(10)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.01, 0.02, 0.78)),
+            BackgroundColor(theme::OVERLAY),
             ModalUi,
         ))
         .id();
@@ -286,7 +286,7 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                     column_gap: px(12),
                     padding: UiRect::all(px(14)),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(10)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
                     overflow: Overflow::clip(),
                     ..default()
                 },
@@ -304,12 +304,13 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                         ..default()
                     },))
                     .with_children(|left| {
-                        left.spawn((
-                            Text::new(""),
-                            I18nText::new("config.title"),
-                            theme::font(20.0),
-                            TextColor(theme::TEXT),
-                        ));
+                        theme::spawn_status_row(
+                            left,
+                            theme::ACCENT,
+                            "config.title",
+                            20.0,
+                            theme::TEXT,
+                        );
                         left.spawn((
                             Text::new(""),
                             I18nText::new("config.device"),
@@ -332,7 +333,7 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                                 flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::Center,
                                 border: UiRect::all(px(2)),
-                                border_radius: BorderRadius::all(px(6)),
+                                border_radius: BorderRadius::all(px(theme::RADIUS)),
                                 ..default()
                             },
                             BackgroundColor(theme::PANEL_LIGHT),
@@ -342,7 +343,7 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                             field.spawn((
                                 Text::new(""),
                                 I18nText::new("config.lan_label"),
-                                theme::font(11.0),
+                                theme::font(12.0),
                                 TextColor(theme::TEXT_DIM),
                             ));
                             field.spawn((
@@ -368,7 +369,7 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                                 flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::Center,
                                 border: UiRect::all(px(2)),
-                                border_radius: BorderRadius::all(px(6)),
+                                border_radius: BorderRadius::all(px(theme::RADIUS)),
                                 ..default()
                             },
                             BackgroundColor(theme::PANEL_LIGHT),
@@ -378,7 +379,7 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                             field.spawn((
                                 Text::new(""),
                                 I18nText::new("config.dns_label"),
-                                theme::font(11.0),
+                                theme::font(12.0),
                                 TextColor(theme::TEXT_DIM),
                             ));
                             field.spawn((
@@ -500,7 +501,7 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                         right.spawn((
                             Text::new(""),
                             I18nText::new("config.field_hint"),
-                            theme::font(11.0),
+                            theme::font(12.0),
                             TextColor(theme::TEXT_DIM),
                         ));
                         right.spawn((
