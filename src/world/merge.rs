@@ -37,6 +37,85 @@ use crate::settings::{GraphicsPreset, Settings};
 #[derive(Component)]
 pub struct MergedStatic;
 
+/// Model yang belum dimuat: jalur scene glTF/glB menunggu giliran.
+///
+/// Akar penyebab force close yang tersisa sesudah pacing merge:
+/// semua model (31 glTF unik + tangan/PC/printer) di-`load` saat
+/// Startup, termasuk ruangan kantor, variasi perusahaan lain, dan
+/// rack yang belum terbeli. AssetServer memuat dan men-decode
+/// semuanya bersamaan: 141 tekstur unik model startup = ~231 MB
+/// RGBA ter-decode (sebelum shrink) di RAM, sebelum merge sempat
+/// membuang apa pun. Pacing merge tidak memacing loading.
+///
+/// Sekarang akar model di-spawn sebagai placeholder ini. Sistem
+/// `load_deferred_models` memuat satu model per jeda, hanya saat
+/// shift (briefing/berjalan) dan hanya bila benar-benar terlihat
+/// (visibilitas warisan). Model ruangan/jalur/perusahaan lain
+/// tidak pernah dimuat sesi itu.
+#[derive(Component, Debug, Clone)]
+pub struct DeferredModel(pub String);
+
+/// Jeda antar load model tertunda. Mode aman lebih lambat agar
+/// decode PNG + upload GPU satu model selesai sebelum berikutnya.
+pub const fn load_interval_secs(crash_safe_mode: bool) -> f32 {
+    if crash_safe_mode { 0.20 } else { 0.05 }
+}
+
+/// Penjadwal pacing load model tertunda.
+#[derive(Resource, Debug, Default)]
+pub struct LoadPacer {
+    cooldown: f32,
+}
+
+impl LoadPacer {
+    pub fn try_acquire(&mut self, delta_secs: f32, crash_safe_mode: bool) -> bool {
+        if delta_secs.is_finite() && delta_secs > 0.0 {
+            self.cooldown = (self.cooldown - delta_secs).max(0.0);
+        }
+        if self.cooldown > 0.0 {
+            return false;
+        }
+        self.cooldown = load_interval_secs(crash_safe_mode);
+        true
+    }
+}
+
+/// Muat model tertunda yang terlihat, satu per jeda, hanya di
+/// shift. Di menu tidak ada model yang dimuat sama sekali.
+#[allow(clippy::too_many_arguments)]
+pub fn load_deferred_models(
+    mut commands: Commands,
+    settings: Res<Settings>,
+    state: Res<State<crate::states::GameState>>,
+    time: Res<Time>,
+    asset_server: Res<AssetServer>,
+    mut pacer: ResMut<LoadPacer>,
+    dir: Option<Res<crate::save::storage::DataDir>>,
+    deferred: Query<(Entity, &DeferredModel, Option<&InheritedVisibility>)>,
+) {
+    if *state.get() != crate::states::GameState::Shift {
+        return;
+    }
+    if !pacer.try_acquire(time.delta_secs(), settings.crash_safe_mode) {
+        return;
+    }
+    for (entity, model, inherited) in &deferred {
+        // Tanpa InheritedVisibility (belum dihitung Bevy) anggap
+        // belum terlihat; frame berikutnya sudah ada.
+        if !inherited.is_some_and(|v| v.get()) {
+            continue;
+        }
+        if let Some(dir) = &dir {
+            crate::save::storage::write_breadcrumb(&dir.0, &format!("memuat model {}", model.0));
+        }
+        commands
+            .entity(entity)
+            .remove::<DeferredModel>()
+            .insert(WorldAssetRoot(asset_server.load(model.0.clone())));
+        break; // Satu model per jeda.
+    }
+}
+
 /// Statistik penggabungan untuk log/tes anggaran performa.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct MergeStats {
@@ -263,7 +342,7 @@ pub fn merge_static_models(
             Entity,
             &GlobalTransform,
             &WorldAssetRoot,
-            Option<&Visibility>,
+            Option<&InheritedVisibility>,
         ),
         (
             With<WorldAssetRoot>,
@@ -304,7 +383,11 @@ pub fn merge_static_models(
         // perusahaan lain) ditunda merge-nya sampai terlihat:
         // menggabung semuanya di awal hanya menaikkan puncak
         // memori untuk model yang belum tentu dipakai sesi ini.
-        if visibility == Some(&Visibility::Hidden) {
+        // Visibilitas WARISAN: isi rack adalah anak RackRoot
+        // tersembunyi dan akar modelnya sendiri tidak punya
+        // Visibility, jadi cek Visibility akar saja melewatkan
+        // semua isi rack yang belum terbeli.
+        if !visibility.is_some_and(|v| v.get()) {
             continue;
         }
         // Scene gagal termuat (aset hilang/rusak): tandai selesai

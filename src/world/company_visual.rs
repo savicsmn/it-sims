@@ -123,7 +123,7 @@ pub fn spawn_company_visuals(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    asset_server: &AssetServer,
+    _asset_server: &AssetServer,
     catalog: &DeviceCatalog,
 ) {
     for visual in &COMPANY_VISUALS {
@@ -167,7 +167,7 @@ pub fn spawn_company_visuals(
             RoomKind::Office => Vec3::new(-3.4 + visual.layout_offset, 1.10, -3.05),
         };
         commands.spawn((
-            WorldAssetRoot(asset_server.load(spec.scene_path())),
+            super::merge::DeferredModel(spec.scene_path()),
             Transform::from_translation(device_pos),
             GameplayEntity,
             visual.room,

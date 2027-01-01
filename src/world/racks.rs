@@ -122,7 +122,7 @@ pub fn spawn_server_racks(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    asset_server: &AssetServer,
+    _asset_server: &AssetServer,
     catalog: &DeviceCatalog,
 ) {
     let rack_spec = catalog.require("rack-42u");
@@ -137,15 +137,17 @@ pub fn spawn_server_racks(
             ))
             .with_children(|root| {
                 root.spawn((
-                    WorldAssetRoot(asset_server.load(rack_spec.scene_path())),
+                    super::merge::DeferredModel(rack_spec.scene_path()),
                     Transform::IDENTITY,
+                    Visibility::Inherited,
                 ));
                 for (i, id) in rack.contents.iter().enumerate() {
                     let spec = catalog.require(id);
                     let y = 0.45 + i as f32 * 0.62;
                     root.spawn((
-                        WorldAssetRoot(asset_server.load(spec.scene_path())),
+                        super::merge::DeferredModel(spec.scene_path()),
                         Transform::from_xyz(0.0, y, 0.34),
+                        Visibility::Inherited,
                     ));
                 }
                 let plate_mesh = meshes.add(Cuboid::new(0.66, 0.15, 0.03));

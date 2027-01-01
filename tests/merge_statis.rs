@@ -9,7 +9,8 @@ use bevy::prelude::*;
 
 use it_sims::settings::{GraphicsPreset, Settings};
 use it_sims::world::merge::{
-    MergePacer, MergePart, MergeStats, average_texture_color, merge_interval_secs, merge_parts,
+    DeferredModel, LoadPacer, MergePacer, MergePart, MergeStats, average_texture_color,
+    load_deferred_models, load_interval_secs, merge_interval_secs, merge_parts,
     merge_static_models,
 };
 
@@ -90,6 +91,7 @@ fn app_dengan_scene(preset: GraphicsPreset) -> (App, Entity) {
             WorldAssetRoot(Handle::default()),
             Transform::IDENTITY,
             GlobalTransform::IDENTITY,
+            InheritedVisibility::VISIBLE,
         ))
         .with_children(|parent| {
             for mesh in [mesh_a, mesh_b] {
@@ -162,6 +164,7 @@ fn merge_dibatasi_per_frame() {
                 WorldAssetRoot(Handle::default()),
                 Transform::IDENTITY,
                 GlobalTransform::IDENTITY,
+                InheritedVisibility::VISIBLE,
             ))
             .with_children(|parent| {
                 parent.spawn((
@@ -195,11 +198,74 @@ fn pacing_merge_mode_aman_lebih_lambat() {
 #[test]
 fn root_tersembunyi_ditunda_merge_sampai_terlihat() {
     let (mut app, root) = app_dengan_scene(GraphicsPreset::Low);
-    app.world_mut().entity_mut(root).insert(Visibility::Hidden);
+    app.world_mut()
+        .entity_mut(root)
+        .insert(InheritedVisibility::HIDDEN);
     app.update();
     assert_eq!(
         app.world().resource::<MergeStats>().roots,
         0,
         "ruangan tersembunyi tidak digabung di awal"
     );
+}
+
+#[test]
+fn model_tertunda_hanya_dimuat_saat_shift_dan_terlihat() {
+    // Regresi force close: model tidak boleh di-load semua saat
+    // startup/menu, dan model ruangan tersembunyi tidak dimuat.
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin::default(),
+        bevy::state::app::StatesPlugin,
+    ));
+    app.init_asset::<bevy::world_serialization::WorldAsset>();
+    app.insert_resource(Settings::default());
+    app.init_resource::<LoadPacer>();
+    app.init_state::<it_sims::states::GameState>();
+    app.add_systems(Update, load_deferred_models);
+    let terlihat = app
+        .world_mut()
+        .spawn((
+            DeferredModel("models/router-kantor.gltf#Scene0".to_string()),
+            InheritedVisibility::VISIBLE,
+        ))
+        .id();
+    let tersembunyi = app
+        .world_mut()
+        .spawn((
+            DeferredModel("models/olt-carrier.gltf#Scene0".to_string()),
+            InheritedVisibility::HIDDEN,
+        ))
+        .id();
+    // Di menu: tidak ada yang dimuat.
+    app.update();
+    assert!(app.world().get::<DeferredModel>(terlihat).is_some());
+    // Masuk shift: yang terlihat dimuat, yang tersembunyi tidak.
+    app.world_mut()
+        .resource_mut::<NextState<it_sims::states::GameState>>()
+        .set(it_sims::states::GameState::Shift);
+    app.update();
+    app.update();
+    assert!(
+        app.world().get::<DeferredModel>(terlihat).is_none(),
+        "model terlihat dimuat saat shift"
+    );
+    assert!(
+        app.world().get::<WorldAssetRoot>(terlihat).is_some(),
+        "handle scene terpasang"
+    );
+    assert!(
+        app.world().get::<DeferredModel>(tersembunyi).is_some(),
+        "model tersembunyi tetap tertunda"
+    );
+}
+
+#[test]
+fn pacing_load_mode_aman_lebih_lambat() {
+    assert!(load_interval_secs(true) > load_interval_secs(false));
+    let mut pacer = LoadPacer::default();
+    assert!(pacer.try_acquire(0.016, true));
+    assert!(!pacer.try_acquire(0.016, true));
+    assert!(pacer.try_acquire(0.25, true));
 }

@@ -512,3 +512,26 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
   panic tetap ketahuan tahapnya tanpa logcat.
 - Belum teruji di Oppo A58 fisik; jangan klaim sembuh/60 FPS
   sebelum build Codespace dan counter HP membuktikan.
+
+## Force close masih ada sesudah PR #15 (1 Jan 2027, belum commit)
+
+- Audit bukti dari code/aset: pacing merge tidak memacing
+  LOADING. Semua model (31 glTF unik + tangan/PC/printer,
+  termasuk kantor, variasi perusahaan lain, rack belum terbeli)
+  di-load saat Startup; 141 tekstur uniknya ~231 MB RGBA
+  ter-decode sebelum merge membuang apa pun. Cek visibilitas
+  merge juga hanya membaca Visibility akar, padahal isi rack
+  anak RackRoot tersembunyi tanpa Visibility sendiri.
+- Perbaikan: model di-spawn sebagai DeferredModel, dimuat satu
+  per jeda (0,05 dtk, mode aman 0,20 dtk) hanya saat shift dan
+  visibilitas warisan terlihat. Merge memakai visibilitas
+  warisan. Model ruangan/jalur/perusahaan lain tidak dimuat.
+- Script optimasi aset: cap tekstur 512x128 label / 256 lain
+  (semua tekstur model 370 -> 23 MB ter-decode, terverifikasi
+  di salinan), image tak terpakai dibuang dari glTF, dan
+  Pillow wajib (gagal keras) agar shrink tidak terlewat diam.
+- Layar Tentang menampilkan crash terakhir (tahap + panic)
+  agar bisa dilaporkan dari screenshot tanpa adb/logcat.
+- Belum teruji di Oppo A58 fisik; jangan klaim sembuh sebelum
+  build Codespace dan HP membuktikan. Bila masih crash, minta
+  screenshot layar Tentang sesudah membuka lagi.

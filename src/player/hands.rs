@@ -85,10 +85,10 @@ pub struct HandsState {
 /// Spawn tangan sebagai anak kamera pemain. Dipanggil WorldPlugin
 /// setelah kamera dibuat.
 pub fn spawn_hands(commands: &mut Commands, asset_server: &AssetServer, camera: Entity) {
-    let scene: Handle<WorldAsset> = asset_server.load("models/tangan-psx.glb#Scene0");
+    let _ = asset_server;
     let hands = commands
         .spawn((
-            WorldAssetRoot(scene),
+            crate::world::merge::DeferredModel("models/tangan-psx.glb#Scene0".to_string()),
             // Model berpose di ruang karakter (y sekitar 1,2-1,65);
             // geser turun-mundur agar tangan masuk bingkai bawah kamera.
             Transform::from_translation(HANDS_IDLE_POS).with_scale(Vec3::splat(0.55)),

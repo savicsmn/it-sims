@@ -61,7 +61,7 @@ pub fn spawn_office_room(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    asset_server: &AssetServer,
+    _asset_server: &AssetServer,
     catalog: &DeviceCatalog,
     led_mats: &LedMaterials,
 ) {
@@ -178,7 +178,7 @@ pub fn spawn_office_room(
             // Set PC Vinish (monitor+tower+keyboard+mouse, CC BY 4.0)
             // di atas meja, menghadap kursi di sisi +z.
             commands.spawn((
-                WorldAssetRoot(asset_server.load("models/pc-kantor-vinish.glb#Scene0")),
+                super::merge::DeferredModel("models/pc-kantor-vinish.glb#Scene0".to_string()),
                 Transform::from_xyz(x - 0.18, 0.77, row_z - 0.05).with_scale(Vec3::splat(0.92)),
                 GameplayEntity,
                 RoomKind::Office,
@@ -186,7 +186,7 @@ pub fn spawn_office_room(
             ));
             let chair = catalog.require("kursi-noc");
             commands.spawn((
-                WorldAssetRoot(asset_server.load(chair.scene_path())),
+                super::merge::DeferredModel(chair.scene_path()),
                 Transform::from_xyz(x, 0.0, row_z + 0.72),
                 GameplayEntity,
                 RoomKind::Office,
@@ -214,7 +214,7 @@ pub fn spawn_office_room(
     );
     // Printer laser Vinish (CC BY 4.0) di atas meja printer.
     commands.spawn((
-        WorldAssetRoot(asset_server.load("models/printer-laser-vinish.glb#Scene0")),
+        super::merge::DeferredModel("models/printer-laser-vinish.glb#Scene0".to_string()),
         Transform::from_xyz(3.9, 0.77, 0.9).with_scale(Vec3::splat(1.15)),
         GameplayEntity,
         RoomKind::Office,
@@ -301,7 +301,7 @@ pub fn spawn_office_room(
     for (id, x, y, z) in placements {
         let spec = catalog.require(id);
         commands.spawn((
-            WorldAssetRoot(asset_server.load(spec.scene_path())),
+            super::merge::DeferredModel(spec.scene_path()),
             Transform::from_xyz(x, y, z),
             GameplayEntity,
             RoomKind::Office,

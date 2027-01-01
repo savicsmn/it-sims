@@ -258,7 +258,31 @@ pub fn spawn_main_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
 }
 
 /// Layar Tentang / kredit aset (M7, pra-rilis; bukan rilis v1.0).
-pub fn spawn_about(mut commands: Commands) {
+/// Sekalian menampilkan crash terakhir (breadcrumb + panic) agar
+/// pemain bisa melaporkannya dari screenshot tanpa adb/logcat:
+/// file crash-log ada di folder data internal yang tidak bisa
+/// dibuka dari file manager HP biasa.
+pub fn spawn_about(mut commands: Commands, dir: Res<DataDir>) {
+    let crash_info = {
+        let crumb = crate::save::storage::read_breadcrumb(&dir);
+        let panic = crate::save::storage::read_crash_log(&dir);
+        match (crumb, panic) {
+            (None, None) => None,
+            (crumb, panic) => {
+                let mut text = String::from("Crash terakhir / Last crash:");
+                if let Some(crumb) = crumb {
+                    text.push_str(&format!("\nTahap: {crumb}"));
+                }
+                if let Some(panic) = panic {
+                    let short: String = panic.chars().take(300).collect();
+                    text.push_str(&format!("\nPanic: {short}"));
+                } else {
+                    text.push_str("\nTanpa panic (OOM/driver).");
+                }
+                Some(text)
+            }
+        }
+    };
     commands
         .spawn((theme::screen_root(), BackgroundColor(theme::BG), ScreenUi))
         .with_children(|root| {
@@ -281,6 +305,9 @@ pub fn spawn_about(mut commands: Commands) {
                 panel.spawn(theme::i18n_label("about.tech.title", 17.0, theme::ACCENT));
                 panel.spawn(theme::i18n_label("about.tech.body", 15.0, theme::TEXT));
                 panel.spawn(theme::i18n_label("about.trademark", 14.0, theme::TEXT_DIM));
+                if let Some(info) = &crash_info {
+                    panel.spawn(theme::dyn_label(info.clone(), 14.0, theme::ACCENT_WARM));
+                }
             });
             root.spawn(theme::button_primary(
                 UiAction::GoMainMenu,
