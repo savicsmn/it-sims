@@ -416,3 +416,32 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
   Ini bukti CPU simulasi sangat ringan dan anggaran GPU jauh turun,
   bukan klaim FPS Oppo A58; angka pasti tetap FPS counter HP fisik
   sesudah build Codespace.
+
+## Perbaikan FPS 8 + force close Oppo A58 (1 Jan 2027)
+
+- Laporan HP fisik: FPS 8 lalu force close di build terbaru.
+  Penyebab dari code/build: APK debug memakai profile dev mentah
+  (opt-level 1 + debug-assertions), preset Sedang masih bayangan
+  directional + render 0,85x, 224 material silkscreen BLEND
+  doubleSided, normal/metallic-roughness texture di 340 material,
+  dan tekstur label 2048/1280px (total RGBA semua aset ~370 MB
+  bila termuat semua).
+- Build APK debug sekarang dioptimalkan penuh (opt-level 3,
+  tanpa debug-assertions/overflow-checks, strip simbol); tanda
+  tangan tetap debug. Release opt-level 3.
+- Kompatibilitas MediaTek/Snapdragon: Android memakai backend
+  Vulkan + GLES fallback, prioritas wgpu WebGPU (fitur/limit
+  baseline aman, bukan semua fitur adapter), MemoryHints
+  MemoryUsage. Adapter diklasifikasikan (Mali/Adreno/PowerVR);
+  Mali-G52/G57/G610, Adreno <=730 (kecuali 720), dan PowerVR
+  otomatis mulai preset Rendah sekali, pilihan manual pemain
+  tidak ditimpa.
+- Preset Rendah 0,60x tanpa FXAA/bayangan/MSAA, anisotropi 1;
+  Sedang 0,75x tanpa bayangan directional, 1 lampu titik.
+  Resolusi dinamis turun besar sekaligus saat FPS < 20.
+- Aset: `scripts/optimasi_aset_mobile.py` mengubah BLEND ->
+  MASK satu sisi, membuang normal/metallic-roughness texture,
+  mengecilkan tekstur label; total RGBA aset 370 -> 142 MB.
+- Panic dicatat ke logcat; manifest largeHeap.
+- Belum teruji: FPS dan crash di HP fisik sesudah build ulang
+  di Codespace; logcat diperlukan bila masih force close.

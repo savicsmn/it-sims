@@ -69,6 +69,25 @@ pub fn build_app() -> App {
         ..default()
     };
     wgpu_settings.instance_flags = wgpu_settings.instance_flags.with_env();
+    #[cfg(target_os = "android")]
+    {
+        // Kompatibilitas MediaTek (Mali/PowerVR) dan Snapdragon
+        // (Adreno): Vulkan utama, GLES sebagai fallback bila
+        // adapter Vulkan tidak tersedia/gagal dibuat. Prioritas
+        // WebGPU membatasi fitur/limit ke baseline aman, bukan
+        // semua fitur adapter (Functionality) yang di driver
+        // Mali/Adreno lama bisa memicu force close dan jalur
+        // GPU-preprocessing bermasalah. Env WGPU_BACKEND tetap
+        // dihormati untuk diagnosis.
+        if std::env::var_os("WGPU_BACKEND").is_none() {
+            wgpu_settings.backends = Some(
+                bevy::render::settings::Backends::VULKAN | bevy::render::settings::Backends::GL,
+            );
+        }
+        wgpu_settings.priority = bevy::render::settings::WgpuSettingsPriority::WebGPU;
+        wgpu_settings.features = bevy::render::settings::WgpuFeatures::empty();
+        wgpu_settings.memory_hints = bevy::render::settings::MemoryHints::MemoryUsage;
+    }
 
     let plugins = DefaultPlugins
         .set(LogPlugin {
@@ -83,7 +102,7 @@ pub fn build_app() -> App {
         })
         .set(bevy::image::ImagePlugin {
             default_sampler: bevy::image::ImageSamplerDescriptor {
-                anisotropy_clamp: 4,
+                anisotropy_clamp: 2,
                 ..bevy::image::ImageSamplerDescriptor::linear()
             },
         })
@@ -127,5 +146,10 @@ pub fn build_app() -> App {
 /// Entry point bersama desktop dan Android (via `#[bevy_main]`).
 #[bevy_main]
 pub fn main() {
+    // Catat panic ke logcat/stderr agar force close di HP bisa
+    // didiagnosis dari log, bukan hilang tanpa jejak.
+    std::panic::set_hook(Box::new(|info| {
+        eprintln!("[it-sims] PANIC: {info}");
+    }));
     build_app().run();
 }

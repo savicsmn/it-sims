@@ -119,17 +119,17 @@ fn preset_sedang_oppo_a58_anggaran_piksel_dan_sample() {
     let preset = GraphicsPreset::Medium;
     assert_eq!(preset.msaa(), Msaa::Off);
     assert!(preset.fxaa_enabled());
-    assert_eq!(preset.render_scale(), 0.85);
-    assert_eq!(preset.dynamic_min_factor(), 0.75);
-    assert_eq!(preset.shadow_cascades(), 2);
-    assert_eq!(preset.point_lights(), 2);
+    assert_eq!(preset.render_scale(), 0.75);
+    assert_eq!(preset.dynamic_min_factor(), 0.70);
+    assert_eq!(preset.shadow_cascades(), 1);
+    assert_eq!(preset.point_lights(), 1);
 
     // Oppo A58 4G landscape 2400x1080, MSAA 4x lama = 10,37 juta
     // sample/frame. Sedang 0,85x tanpa MSAA = 1,87 juta piksel;
     // resolusi dinamis terendah efektif 0,6375x = 1,05 juta piksel.
     let native_msaa_samples = 2400u64 * 1080 * 4;
     let (w, h) = scaled_render_size(2400, 1080, preset.render_scale());
-    assert_eq!((w, h), (2040, 918));
+    assert_eq!((w, h), (1800, 810));
     let medium_pixels = u64::from(w) * u64::from(h);
     assert!(medium_pixels * 5 < native_msaa_samples);
     let (dw, dh) = scaled_render_size(
@@ -137,7 +137,7 @@ fn preset_sedang_oppo_a58_anggaran_piksel_dan_sample() {
         1080,
         preset.render_scale() * preset.dynamic_min_factor(),
     );
-    assert_eq!((dw, dh), (1530, 689));
+    assert_eq!((dw, dh), (1260, 567));
     assert!(u64::from(dw) * u64::from(dh) * 9 < native_msaa_samples);
 }
 

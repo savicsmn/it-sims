@@ -32,8 +32,8 @@ fn settings_app(preset: GraphicsPreset) -> App {
 
 #[test]
 fn render_scale_follows_spec() {
-    assert_eq!(GraphicsPreset::Low.render_scale(), 0.75);
-    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.85);
+    assert_eq!(GraphicsPreset::Low.render_scale(), 0.60);
+    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.75);
     assert_eq!(GraphicsPreset::High.render_scale(), 1.0);
 }
 
@@ -53,11 +53,11 @@ fn render_target_size_uses_window_physical_size() {
     };
     assert_eq!(
         render_target_size(&window, GraphicsPreset::Low),
-        (810, 1800)
+        (648, 1440)
     );
     assert_eq!(
         render_target_size(&window, GraphicsPreset::Medium),
-        (918, 2040)
+        (810, 1800)
     );
     assert_eq!(
         render_target_size(&window, GraphicsPreset::High),
@@ -69,10 +69,10 @@ fn render_target_size_uses_window_physical_size() {
 fn preset_low_lights_and_shadows() {
     assert!(!GraphicsPreset::Low.shadows_enabled());
     assert_eq!(GraphicsPreset::Low.point_lights(), 1);
-    assert_eq!(GraphicsPreset::Medium.point_lights(), 2);
+    assert_eq!(GraphicsPreset::Medium.point_lights(), 1);
     assert_eq!(GraphicsPreset::High.point_lights(), 3);
     assert_eq!(GraphicsPreset::Low.shadow_cascades(), 1);
-    assert_eq!(GraphicsPreset::Medium.shadow_cascades(), 2);
+    assert_eq!(GraphicsPreset::Medium.shadow_cascades(), 1);
 }
 
 #[test]
@@ -100,16 +100,16 @@ fn apply_graphics_settings_updates_runtime_resources() {
     app.update();
     assert_eq!(
         app.world().resource::<DirectionalLightShadowMap>().size,
-        1024
+        512
     );
     assert!(
-        app.world()
+        !app.world()
             .get::<DirectionalLight>(dir_light)
             .unwrap()
             .shadow_maps_enabled
     );
-    // Sedang: dua lampu plafon nyala, bias biru (indeks 2) mati.
-    for entity in &point_lights[..2] {
+    // Sedang: satu lampu plafon nyala, sisanya mati.
+    for entity in &point_lights[..1] {
         assert_eq!(
             *app.world().get::<Visibility>(*entity).unwrap(),
             Visibility::Inherited
@@ -244,7 +244,7 @@ fn apply_render_target_switches_target_and_preview_size() {
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (960, 540));
+        assert_eq!((image.width(), image.height()), (768, 432));
     }
     assert!(matches!(
         app.world().get::<RenderTarget>(camera).unwrap(),
@@ -268,7 +268,7 @@ fn apply_render_target_switches_target_and_preview_size() {
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (600, 450));
+        assert_eq!((image.width(), image.height()), (480, 360));
     }
 
     // Preset Sedang: render 0,85x ke texture, preview tetap tampil.
@@ -277,7 +277,7 @@ fn apply_render_target_switches_target_and_preview_size() {
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (680, 510));
+        assert_eq!((image.width(), image.height()), (600, 450));
     }
     assert!(matches!(
         app.world().get::<RenderTarget>(camera).unwrap(),
