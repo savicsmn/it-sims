@@ -102,20 +102,24 @@ pub fn dyn_label(text: impl Into<String>, size: f32, color: Color) -> impl Bundl
     (Text::new(text.into()), font(size), TextColor(color))
 }
 
-pub fn screen_root() -> Node {
-    Node {
-        width: percent(100),
-        height: percent(100),
-        position_type: PositionType::Absolute,
-        left: px(0),
-        top: px(0),
-        flex_direction: FlexDirection::Column,
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::Center,
-        row_gap: px(SPACE_SM),
-        padding: UiRect::all(px(SAFE_INSET)),
-        ..default()
-    }
+pub fn screen_root() -> impl Bundle {
+    (
+        // Layar menu di atas dunia 3D, di bawah dialog fase/tutorial.
+        GlobalZIndex(10),
+        Node {
+            width: percent(100),
+            height: percent(100),
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            row_gap: px(SPACE_SM),
+            padding: UiRect::all(px(SAFE_INSET)),
+            ..default()
+        },
+    )
 }
 
 pub fn panel_node(max_width: f32) -> Node {
@@ -145,6 +149,7 @@ pub fn spawn_grid_backdrop(parent: &mut ChildSpawnerCommands) {
                 ..default()
             },
             BackgroundColor(GRID_LINE),
+            Pickable::IGNORE,
         ));
     }
     for i in 1..6 {
@@ -158,6 +163,7 @@ pub fn spawn_grid_backdrop(parent: &mut ChildSpawnerCommands) {
                 ..default()
             },
             BackgroundColor(GRID_LINE),
+            Pickable::IGNORE,
         ));
     }
 }
@@ -172,6 +178,7 @@ pub fn led_dot(color: Color) -> impl Bundle {
             ..default()
         },
         BackgroundColor(color),
+        Pickable::IGNORE,
     )
 }
 

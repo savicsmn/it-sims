@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 
 use crate::i18n::Locale;
-use crate::states::ActiveOverlay;
+use crate::states::{ActiveOverlay, GameState, ShiftPhase};
 use crate::ui::actions::{PendingAction, UiAction};
 use crate::ui::theme::{self, UiButton};
 use model::{DeviceApp, DeviceField, DeviceManager};
@@ -181,6 +181,8 @@ fn signature(manager: &DeviceManager, scroll: usize) -> u64 {
 #[allow(clippy::too_many_arguments)]
 fn handle_device_actions(
     mut pending: ResMut<PendingAction>,
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
     mut overlay: ResMut<ActiveOverlay>,
     mut manager: ResMut<DeviceManager>,
     mut ui_state: ResMut<DeviceUiState>,
@@ -233,6 +235,15 @@ fn handle_device_actions(
         )
     });
     for action in actions {
+        // Monitor/aplikasi/store/arrange hanya saat shift berjalan;
+        // BuyRack juga dari rekap. Aksi basi di menu/briefing/jeda
+        // tidak boleh membuka overlay menutupi layar lain.
+        let allowed = *state.get() == GameState::Shift
+            && (*phase.get() == ShiftPhase::Working
+                || (*phase.get() == ShiftPhase::Recap && matches!(action, UiAction::BuyRack(_))));
+        if !allowed {
+            continue;
+        }
         match action {
             // Kembali ke layar monitor, bukan langsung ke ruangan.
             UiAction::DeviceClose => *overlay = ActiveOverlay::Monitor,
@@ -1820,6 +1831,7 @@ fn spawn_monitor_launcher(
                                 ..default()
                             },
                             BackgroundColor(Color::srgba(0.35, 0.75, 0.95, 0.20)),
+                            Pickable::IGNORE,
                         ));
                         screen.spawn((
                             Node {
@@ -1832,6 +1844,7 @@ fn spawn_monitor_launcher(
                                 ..default()
                             },
                             BackgroundColor(Color::srgba(0.15, 0.85, 0.70, 0.16)),
+                            Pickable::IGNORE,
                         ));
                         // Area desktop: ikon aplikasi di kiri.
                         screen
@@ -3914,7 +3927,12 @@ fn spawn_keypad_dialog(root: &mut ChildSpawnerCommands, manager: &DeviceManager,
     });
 }
 
-fn spawn_store(commands: &mut Commands, locale: &Locale, active: &crate::save::ActiveGame) {
+fn spawn_store(
+    commands: &mut Commands,
+    locale: &Locale,
+    active: &crate::save::ActiveGame,
+    message: &str,
+) {
     commands
         .spawn((
             Node {
@@ -3940,6 +3958,9 @@ fn spawn_store(commands: &mut Commands, locale: &Locale, active: &crate::save::A
                 16.0,
                 theme::ACCENT_WARM,
             );
+            if !message.is_empty() {
+                text(root, message.to_string(), 14.0, theme::TEXT_DIM);
+            }
             for (index, product) in crate::career::racks::RACK_PRODUCTS.iter().enumerate() {
                 let owned = active.data.owned_racks.iter().any(|r| r == product.id);
                 let label = if owned {
@@ -4071,6 +4092,8 @@ fn spawn_arrange(
 #[allow(clippy::too_many_arguments)]
 fn render_device_screen(
     mut commands: Commands,
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
     asset_server: Res<AssetServer>,
     overlay: Res<ActiveOverlay>,
     manager: Res<DeviceManager>,
@@ -4080,6 +4103,17 @@ fn render_device_screen(
     mut ui_state: ResMut<DeviceUiState>,
     roots: Query<Entity, With<DeviceUi>>,
 ) {
+    // Overlay perangkat hanya hidup saat shift berjalan; di luar
+    // itu buang root-nya agar tidak menutupi menu/dialog fase.
+    if *state.get() != GameState::Shift || *phase.get() != ShiftPhase::Working {
+        if ui_state.signature != 0 {
+            for entity in &roots {
+                commands.entity(entity).despawn();
+            }
+            ui_state.signature = 0;
+        }
+        return;
+    }
     use std::hash::{Hash, Hasher};
     let mut hasher = crate::ui::theme::FnvHasher::default();
     let sig: u64 = match *overlay {
@@ -4119,6 +4153,7 @@ fn render_device_screen(
             hasher.finish()
         }
         ActiveOverlay::Store => {
+            manager.message.hash(&mut hasher);
             active.data.money.hash(&mut hasher);
             active.data.owned_racks.hash(&mut hasher);
             active.data.rank.hash(&mut hasher);
@@ -4178,7 +4213,7 @@ fn render_device_screen(
                 );
             }
         }
-        ActiveOverlay::Store => spawn_store(&mut commands, &locale, &active),
+        ActiveOverlay::Store => spawn_store(&mut commands, &locale, &active, &manager.message),
         ActiveOverlay::Arrange => {
             spawn_arrange(&mut commands, &locale, &active, ui_state.arrange_selected)
         }

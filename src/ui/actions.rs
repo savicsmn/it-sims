@@ -31,6 +31,7 @@ pub enum UiAction {
     SettingsVolDown,
     SettingsMuteToggle,
     SettingsAutoToggle,
+    SettingsFpsToggle,
     SettingsBack,
     // Tutorial
     TutorialNext,

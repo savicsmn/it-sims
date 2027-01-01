@@ -231,8 +231,30 @@ pub fn escape_system(
     }
 }
 
-/// Reset posisi pemain ke titik awal ruangan.
-pub fn reset_player(mut player: Query<(&mut Player, &mut Transform)>) {
+/// Reset posisi pemain ke titik awal ruangan, hanya saat shift
+/// baru dimulai dari briefing. Dulu OnEnter(Working) juga jalan
+/// saat resume dari jeda, pemain terlempar balik ke titik awal.
+pub fn reset_player_on_shift_start(
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
+    mut previous: Local<Option<(GameState, ShiftPhase)>>,
+    mut player: Query<(&mut Player, &mut Transform)>,
+) {
+    let current = (*state.get(), *phase.get());
+    let entered_working =
+        current == (GameState::Shift, ShiftPhase::Working) && *previous != Some(current);
+    let from_briefing = matches!(
+        *previous,
+        None | Some((_, ShiftPhase::Briefing)) | Some((GameState::Tutorial, _))
+    );
+    *previous = Some(current);
+    if !entered_working || !from_briefing {
+        return;
+    }
+    reset_player(&mut player);
+}
+
+fn reset_player(player: &mut Query<(&mut Player, &mut Transform)>) {
     if let Ok((mut look, mut transform)) = player.single_mut() {
         look.yaw = 0.0;
         look.pitch = 0.0;

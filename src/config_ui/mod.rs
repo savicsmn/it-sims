@@ -11,7 +11,7 @@ use crate::devices::led::NetworkStatus;
 use crate::i18n::Locale;
 use crate::incidents::ActiveIncident;
 use crate::network::model::{NetworkState, RouterConfig};
-use crate::states::ActiveOverlay;
+use crate::states::{ActiveOverlay, GameState, ShiftPhase};
 use crate::ui::theme::{self, ModalUi};
 use dashboard::spawn_dashboard_ui;
 use forms::{RouterForm, handle_form_actions, refresh_form_ui, spawn_form_ui};
@@ -21,7 +21,9 @@ use terminal::{TerminalState, handle_terminal_actions, refresh_terminal_ui, spaw
 #[allow(clippy::too_many_arguments)]
 pub fn sync_overlay_ui(
     mut commands: Commands,
-    overlay: Res<ActiveOverlay>,
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
+    mut overlay: ResMut<ActiveOverlay>,
     mut previous: Local<ActiveOverlay>,
     modals: Query<Entity, With<ModalUi>>,
     locale: Res<Locale>,
@@ -31,6 +33,24 @@ pub fn sync_overlay_ui(
     network: Res<NetworkState>,
     term: Res<TerminalState>,
 ) {
+    // Modal config/dashboard/terminal hanya hidup saat shift
+    // berjalan; overlay basi dari fase/state lain tidak boleh
+    // menutupi dialog jeda/rekap/menu.
+    if *state.get() != GameState::Shift || *phase.get() != ShiftPhase::Working {
+        if matches!(
+            *overlay,
+            ActiveOverlay::Map | ActiveOverlay::RouterConfig | ActiveOverlay::Terminal
+        ) {
+            *overlay = ActiveOverlay::None;
+        }
+        if *previous != ActiveOverlay::None {
+            for entity in &modals {
+                commands.entity(entity).despawn();
+            }
+            *previous = ActiveOverlay::None;
+        }
+        return;
+    }
     if *overlay == *previous {
         return;
     }

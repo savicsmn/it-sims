@@ -150,6 +150,7 @@
   "settings.volume": "Volume efek",
   "settings.mute": "Bisukan efek",
   "settings.auto_downgrade": "Turunkan grafik otomatis saat FPS rendah",
+  "settings.show_fps": "Tampilkan FPS",
   "settings.on": "Aktif",
   "settings.off": "Mati",
   "settings.back": "Kembali",

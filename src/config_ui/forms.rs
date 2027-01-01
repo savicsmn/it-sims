@@ -271,6 +271,8 @@ pub fn spawn_form_ui(commands: &mut Commands) -> Entity {
                 ..default()
             },
             BackgroundColor(theme::OVERLAY),
+            // Di atas HUD/dialog fase, setara monitor perangkat.
+            GlobalZIndex(40),
             ModalUi,
         ))
         .id();

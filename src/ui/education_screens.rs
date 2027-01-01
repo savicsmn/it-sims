@@ -37,7 +37,7 @@ use crate::minigames::record_minigame;
 use crate::minigames::sfp::SfpGame;
 use crate::save::ActiveGame;
 use crate::save::storage::DataDir;
-use crate::states::GameState;
+use crate::states::{GameState, ShiftPhase};
 use crate::ui::actions::{PendingAction, UiAction};
 use crate::ui::theme::{self, UiButton};
 
@@ -123,6 +123,7 @@ fn exam_reason(locale: &Locale, err: ExamError, cooldown_xp: u32) -> String {
 pub fn handle_edu_actions(
     mut pending: ResMut<PendingAction>,
     state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
     mut screen: ResMut<EduScreen>,
     mut active: ResMut<ActiveGame>,
     dir: Res<DataDir>,
@@ -160,6 +161,11 @@ pub fn handle_edu_actions(
     for action in actions {
         match action {
             UiAction::EduOpen => {
+                // Edukasi dibuka dari jeda/rekap/mini-game Working,
+                // bukan menutupi briefing.
+                if *phase.get() == ShiftPhase::Briefing {
+                    continue;
+                }
                 screen.stack = vec![EduPage::Hub];
                 screen.message.clear();
             }
@@ -1074,6 +1080,7 @@ fn spawn_drag_board(panel: &mut ChildSpawnerCommands, locale: &Locale) {
                         ..default()
                     },
                     BackgroundColor(theme::ACCENT_WARM),
+                    Pickable::IGNORE,
                 ));
             }
             // Port tujuan kanan.
@@ -1093,6 +1100,7 @@ fn spawn_drag_board(panel: &mut ChildSpawnerCommands, locale: &Locale) {
                     },
                     BackgroundColor(theme::PANEL),
                     BorderColor::all(theme::OK),
+                    Pickable::IGNORE,
                 ))
                 .with_children(|port| {
                     port.spawn((
@@ -1116,6 +1124,8 @@ fn spawn_drag_board(panel: &mut ChildSpawnerCommands, locale: &Locale) {
                 },
                 BackgroundColor(theme::PRIMARY_BG),
                 BorderColor::all(theme::TEXT),
+                // Seret dibaca dari sentuhan mentah, bukan picking.
+                Pickable::IGNORE,
             ));
         });
 }

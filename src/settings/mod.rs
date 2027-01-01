@@ -124,6 +124,8 @@ pub struct Settings {
     pub volume: f32,
     pub muted: bool,
     pub auto_downgrade: bool,
+    /// Tampilkan FPS kecil di pojok HUD saat shift.
+    pub show_fps: bool,
 }
 
 impl Default for Settings {
@@ -135,6 +137,7 @@ impl Default for Settings {
             volume: 0.8,
             muted: false,
             auto_downgrade: true,
+            show_fps: true,
         }
     }
 }

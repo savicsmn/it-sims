@@ -150,6 +150,7 @@
   "settings.volume": "Effects volume",
   "settings.mute": "Mute effects",
   "settings.auto_downgrade": "Auto-lower graphics on low FPS",
+  "settings.show_fps": "Show FPS",
   "settings.on": "On",
   "settings.off": "Off",
   "settings.back": "Back",

@@ -79,6 +79,7 @@ pub enum ValueLabel {
     Volume,
     Mute,
     Auto,
+    Fps,
 }
 
 /// Teks nilai untuk `ValueLabel` berdasarkan locale & pengaturan aktif.
@@ -103,6 +104,11 @@ pub fn value_label_text(locale: &Locale, settings: &Settings, kind: ValueLabel) 
             "settings.off"
         }),
         ValueLabel::Auto => locale.t(if settings.auto_downgrade {
+            "settings.on"
+        } else {
+            "settings.off"
+        }),
+        ValueLabel::Fps => locale.t(if settings.show_fps {
             "settings.on"
         } else {
             "settings.off"
@@ -303,6 +309,7 @@ pub fn spawn_slot_select(mut commands: Commands, dir: Res<DataDir>, locale: Res<
             },
             BackgroundColor(theme::BG),
             ScreenUi,
+            GlobalZIndex(10),
         ))
         .with_children(|root| {
             theme::spawn_grid_backdrop(root);
@@ -422,6 +429,7 @@ pub fn spawn_character_create(mut commands: Commands) {
             },
             BackgroundColor(theme::BG),
             ScreenUi,
+            GlobalZIndex(10),
         ))
         .with_children(|root| {
             theme::spawn_grid_backdrop(root);
@@ -653,6 +661,7 @@ pub fn spawn_settings(mut commands: Commands) {
             },
             BackgroundColor(theme::BG),
             ScreenUi,
+            GlobalZIndex(10),
         ))
         .with_children(|root| {
             theme::spawn_grid_backdrop(root);
@@ -717,6 +726,13 @@ pub fn spawn_settings(mut commands: Commands) {
                 "settings.auto_downgrade",
                 ValueLabel::Auto,
                 &[(UiAction::SettingsAutoToggle, None)],
+            );
+            // Tampilan FPS di HUD shift.
+            spawn_settings_row(
+                root,
+                "settings.show_fps",
+                ValueLabel::Fps,
+                &[(UiAction::SettingsFpsToggle, None)],
             );
             root.spawn(theme::i18n_label(
                 "settings.graphics_note",
@@ -954,15 +970,16 @@ pub fn handle_menu_actions(
     mut tutorial: ResMut<TutorialState>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    // GoMainMenu saat Shift milik handler dialog (briefing Menu
+    // Utama): jangan diambil di sini lalu dibuang karena state
+    // Shift tidak ada di daftar layar menu, tombolnya jadi mati.
+    let in_shift = *state.get() == GameState::Shift;
     let actions = pending.take_where(|action| {
         matches!(
             action,
-            UiAction::GoSlotSelect
-                | UiAction::GoSettings
-                | UiAction::GoAbout
-                | UiAction::GoMainMenu
-                | UiAction::QuitApp
-                | UiAction::SlotChosen(_)
+            UiAction::GoSlotSelect | UiAction::GoSettings | UiAction::GoAbout
+        ) || (!in_shift && matches!(action, UiAction::GoMainMenu))
+            || matches!(action, |UiAction::QuitApp| UiAction::SlotChosen(_)
                 | UiAction::BackToSlotSelect
                 | UiAction::CharKey(_)
                 | UiAction::CharBackspace
@@ -977,9 +994,10 @@ pub fn handle_menu_actions(
                 | UiAction::SettingsSensDown
                 | UiAction::SettingsVolUp
                 | UiAction::SettingsVolDown
+                | UiAction::SettingsMuteToggle
                 | UiAction::SettingsAutoToggle
-                | UiAction::SettingsBack
-        )
+                | UiAction::SettingsFpsToggle
+                | UiAction::SettingsBack)
     });
     if actions.is_empty() {
         return;
@@ -1015,7 +1033,9 @@ pub fn handle_menu_actions(
                 }
             }
             UiAction::QuitApp => {
-                exit.write(AppExit::Success);
+                if current == GameState::MainMenu {
+                    exit.write(AppExit::Success);
+                }
             }
             UiAction::SlotChosen(slot) => {
                 if current != GameState::SlotSelect {
@@ -1166,6 +1186,12 @@ pub fn handle_menu_actions(
             UiAction::SettingsAutoToggle => {
                 if current == GameState::Settings {
                     settings.auto_downgrade = !settings.auto_downgrade;
+                    persist_settings(&settings, &dir);
+                }
+            }
+            UiAction::SettingsFpsToggle => {
+                if current == GameState::Settings {
+                    settings.show_fps = !settings.show_fps;
                     persist_settings(&settings, &dir);
                 }
             }
