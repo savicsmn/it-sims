@@ -360,6 +360,35 @@ pub fn button_visuals(
     }
 }
 
+/// Hasher FNV-1a ringan untuk signature render per frame.
+/// DefaultHasher (SipHash) terukur lebih lambat dari format! lama pada
+/// benchmark lokal; FNV cukup untuk deteksi perubahan UI.
+#[derive(Default)]
+pub struct FnvHasher(u64);
+
+impl std::hash::Hasher for FnvHasher {
+    fn finish(&self) -> u64 {
+        if self.0 == 0 {
+            0xcbf2_9ce4_8422_2325
+        } else {
+            self.0
+        }
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = if self.0 == 0 {
+            0xcbf2_9ce4_8422_2325
+        } else {
+            self.0
+        };
+        for byte in bytes {
+            h ^= u64::from(*byte);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        self.0 = h;
+    }
+}
+
 pub fn despawn_marked<T: Component>(mut commands: Commands, roots: Query<Entity, With<T>>) {
     for entity in &roots {
         commands.entity(entity).despawn();

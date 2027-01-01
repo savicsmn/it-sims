@@ -5,6 +5,8 @@
     <!-- Tanpa izin INTERNET: game offline penuh (SPESIFIKASI-AI.md Bagian 2). -->
     <application
         android:label="IT SIMS"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.AppCompat.NoActionBar"
         android:allowBackup="false"
         android:hardwareAccelerated="true"

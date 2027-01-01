@@ -22,6 +22,8 @@ use crate::settings::{
 };
 use bevy::ui::IsDefaultUiCamera;
 
+use crate::states::{GameState, ShiftPhase};
+
 /// Penanda semua entity dunia gameplay (ruangan, perangkat, lampu, kamera).
 #[derive(Component)]
 pub struct GameplayEntity;
@@ -448,6 +450,27 @@ fn setup_world(
     crate::player::hands::spawn_hands(&mut commands, &asset_server, camera);
 }
 
+/// Kamera 3D hanya menggambar saat shift benar-benar berjalan.
+/// Di menu/briefing/jeda/rekap layar tertutup UI buram, jadi render
+/// ruangan + bayangan + MSAA di belakangnya hanya membuang frame
+/// dan membuat klik menu terasa lambat di HP.
+pub fn world_render_active(state: GameState, phase: ShiftPhase) -> bool {
+    state == GameState::Shift && phase == ShiftPhase::Working
+}
+
+fn sync_world_camera_active(
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
+    mut cameras: Query<&mut Camera, With<PlayerRenderCamera>>,
+) {
+    let active = world_render_active(*state.get(), *phase.get());
+    for mut camera in &mut cameras {
+        if camera.is_active != active {
+            camera.is_active = active;
+        }
+    }
+}
+
 /// Plugin dunia: membangun ruang NOC sekali saat startup.
 pub struct WorldPlugin;
 
@@ -460,6 +483,7 @@ impl Plugin for WorldPlugin {
         .add_systems(
             Update,
             (
+                sync_world_camera_active,
                 sync_room_visibility,
                 company_visual::sync_company_visuals,
                 sync_room_occlusion,

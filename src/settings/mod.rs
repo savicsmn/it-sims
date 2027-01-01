@@ -382,7 +382,7 @@ impl Default for AutoDowngrade {
             window_frames: 0,
             strikes: 0,
             cooldown: 0.0,
-            warmup: 3.0,
+            warmup: 0.5,
         }
     }
 }

@@ -35,7 +35,7 @@ pub struct DeviceUi;
 
 #[derive(Resource, Default)]
 struct DeviceUiState {
-    signature: String,
+    signature: u64,
     menu_scroll: usize,
     safe_mode: bool,
     arrange_selected: Option<usize>,
@@ -146,28 +146,36 @@ fn action_button(
     ));
 }
 
-fn signature(manager: &DeviceManager, scroll: usize) -> String {
-    format!(
-        "{:?}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        manager.app,
-        manager.menu,
-        scroll,
-        manager.focus,
-        manager.identity,
-        manager.lan_cidr,
-        manager.gateway,
-        manager.dns,
-        manager.dhcp_pool,
-        manager.vlan,
-        manager.ssid,
-        manager.pppoe_user,
-        manager.queue_limit,
-        manager.ont_serial,
-        manager.service_profile,
-        manager.terminal_input,
-        manager.terminal_output.join("\n"),
-        manager.message,
-    )
+/// Hash signature tanpa alokasi: sebelumnya format! String besar
+/// (termasuk join seluruh output terminal) dibangun tiap frame hanya
+/// untuk dibandingkan lalu dibuang.
+fn signature(manager: &DeviceManager, scroll: usize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = crate::ui::theme::FnvHasher::default();
+    std::mem::discriminant(&manager.app).hash(&mut h);
+    manager.menu.hash(&mut h);
+    scroll.hash(&mut h);
+    std::mem::discriminant(&manager.focus).hash(&mut h);
+    for field in [
+        &manager.identity,
+        &manager.lan_cidr,
+        &manager.gateway,
+        &manager.dns,
+        &manager.dhcp_pool,
+        &manager.vlan,
+        &manager.ssid,
+        &manager.pppoe_user,
+        &manager.queue_limit,
+        &manager.ont_serial,
+        &manager.service_profile,
+        &manager.terminal_input,
+        &manager.message,
+    ] {
+        field.hash(&mut h);
+    }
+    manager.terminal_output.hash(&mut h);
+    manager.applied.hash(&mut h);
+    h.finish()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -621,6 +629,14 @@ fn desktop_icon(
 /// setting, taskbar, menu Start, jam shift, status offline.
 /// Satu-satunya pintu aplikasi perangkat, dashboard/peta, terminal.
 /// Jam biasa format 24 jam (WIB, UTC+7) untuk taskbar monitor.
+fn real_clock_minutes() -> u64 {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    (secs + 7 * 3600) / 60
+}
+
 fn real_clock_24h() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -2013,6 +2029,39 @@ fn sans_font(size: f32) -> TextFont {
         font.font = bevy::text::FontSource::Handle(handle.clone());
     }
     font
+}
+
+/// Ikon desktop/Krom dimuat di awal agar klik pertama membuka monitor
+/// tidak menunggu decode PNG di jalur klik.
+#[derive(Resource, Default)]
+struct PreloadedIcons {
+    #[allow(dead_code)]
+    handles: Vec<Handle<Image>>,
+}
+
+fn preload_icons(asset_server: Res<AssetServer>, mut preloaded: ResMut<PreloadedIcons>) {
+    const ICONS: [&str; 19] = [
+        "icons/logo-it-sims.png",
+        "icons/makrobox.png",
+        "icons/tepiomada.png",
+        "icons/wahwei-olt.png",
+        "icons/zetia-olt.png",
+        "icons/fokushis-olt.png",
+        "icons/esgeku-olt.png",
+        "icons/krom.png",
+        "icons/terminal.png",
+        "icons/store.png",
+        "icons/krom-back.png",
+        "icons/krom-forward.png",
+        "icons/krom-reload.png",
+        "icons/krom-home.png",
+        "icons/krom-plus.png",
+        "icons/krom-close.png",
+        "icons/krom-menu.png",
+        "icons/krom-star.png",
+        "icons/krom-search.png",
+    ];
+    preloaded.handles = ICONS.iter().map(|path| asset_server.load(*path)).collect();
 }
 
 fn load_sans_font(asset_server: Res<AssetServer>) {
@@ -4031,54 +4080,57 @@ fn render_device_screen(
     mut ui_state: ResMut<DeviceUiState>,
     roots: Query<Entity, With<DeviceUi>>,
 ) {
-    let sig = match *overlay {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = crate::ui::theme::FnvHasher::default();
+    let sig: u64 = match *overlay {
         ActiveOverlay::DeviceManager => {
-            format!(
-                "{}|{}",
-                signature(&manager, ui_state.menu_scroll),
-                ui_state.safe_mode
-            ) + &format!(
-                "|{}|{:?}|{:?}|{}",
-                ui_state.keypad_open,
-                ui_state.flyout,
-                ui_state.window_offset,
-                ui_state.window_front
-            )
+            signature(&manager, ui_state.menu_scroll).hash(&mut hasher);
+            ui_state.safe_mode.hash(&mut hasher);
+            ui_state.keypad_open.hash(&mut hasher);
+            ui_state.flyout.hash(&mut hasher);
+            ui_state.window_offset.hash(&mut hasher);
+            ui_state.window_front.hash(&mut hasher);
+            hasher.finish()
         }
-        ActiveOverlay::Monitor => format!(
-            "monitor|{}|{}|{}|{}|{:?}|{:?}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}",
-            active.data.path == crate::save::model::CareerPath::OfficeIt,
-            locale.lang.code(),
-            real_clock_24h(),
-            ui_state.start_open,
-            manager.app,
-            ui_state.browser_tab,
-            ui_state.browser_tabs,
-            ui_state.browser_input,
-            ui_state.browser_history,
-            ui_state.browser_back.len(),
-            ui_state.browser_forward.len(),
-            ui_state.browser_menu_open,
-            ui_state.browser_keypad_open,
-            ui_state.browser_starred,
-            manager.menu,
-            manager.message,
-            ui_state
-                .taskbar_apps
-                .iter()
-                .map(|a| a.label.as_str())
-                .collect::<Vec<_>>()
-                .join(",")
-        ),
-        ActiveOverlay::Store => format!(
-            "store|{}|{:?}|{}",
-            active.data.money, active.data.owned_racks, active.data.rank
-        ),
-        ActiveOverlay::Arrange => format!(
-            "arrange|{:?}|{:?}|{:?}",
-            active.data.rack_slots, active.data.rack_placements, ui_state.arrange_selected
-        ),
-        _ => String::new(),
+        ActiveOverlay::Monitor => {
+            // Termasuk signature manager agar ketikan di web interface
+            // tertanam (FokusHis/EsGeKu) langsung tampil, bukan menunggu.
+            signature(&manager, ui_state.menu_scroll).hash(&mut hasher);
+            (active.data.path == crate::save::model::CareerPath::OfficeIt).hash(&mut hasher);
+            locale.lang.code().hash(&mut hasher);
+            real_clock_minutes().hash(&mut hasher);
+            ui_state.start_open.hash(&mut hasher);
+            ui_state.browser_tab.hash(&mut hasher);
+            for (address, app) in &ui_state.browser_tabs {
+                address.hash(&mut hasher);
+                app.hash(&mut hasher);
+            }
+            ui_state.browser_input.hash(&mut hasher);
+            ui_state.browser_history.hash(&mut hasher);
+            ui_state.browser_back.len().hash(&mut hasher);
+            ui_state.browser_forward.len().hash(&mut hasher);
+            ui_state.browser_menu_open.hash(&mut hasher);
+            ui_state.browser_keypad_open.hash(&mut hasher);
+            ui_state.browser_starred.hash(&mut hasher);
+            ui_state.keypad_open.hash(&mut hasher);
+            for app in &ui_state.taskbar_apps {
+                app.label.hash(&mut hasher);
+            }
+            hasher.finish()
+        }
+        ActiveOverlay::Store => {
+            active.data.money.hash(&mut hasher);
+            active.data.owned_racks.hash(&mut hasher);
+            active.data.rank.hash(&mut hasher);
+            hasher.finish()
+        }
+        ActiveOverlay::Arrange => {
+            active.data.rack_slots.hash(&mut hasher);
+            active.data.rack_placements.hash(&mut hasher);
+            ui_state.arrange_selected.hash(&mut hasher);
+            hasher.finish()
+        }
+        _ => 0,
     };
     if sig == ui_state.signature {
         return;
@@ -4140,7 +4192,8 @@ impl Plugin for DeviceUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DeviceManager>()
             .init_resource::<DeviceUiState>()
-            .add_systems(Startup, load_sans_font)
+            .init_resource::<PreloadedIcons>()
+            .add_systems(Startup, (load_sans_font, preload_icons))
             .add_systems(
                 Update,
                 (handle_device_actions, render_device_screen).chain(),

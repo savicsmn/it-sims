@@ -11,7 +11,10 @@ import os
 import sys
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-DIRS = ["assets/icons", "assets/models", "assets/fonts"]
+DIRS = ["assets/icons", "assets/models", "assets/fonts"] + [
+    f"android/app/src/main/res/mipmap-{d}"
+    for d in ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]
+]
 
 
 def main() -> int:
