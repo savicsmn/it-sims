@@ -445,3 +445,22 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
 - Panic dicatat ke logcat; manifest largeHeap.
 - Belum teruji: FPS dan crash di HP fisik sesudah build ulang
   di Codespace; logcat diperlukan bila masih force close.
+
+## Regresi force close langsung saat dibuka (1 Jan 2027)
+
+- Sesudah perbaikan di atas, game langsung force close saat
+  dibuka di Oppo A58. Penyebab paling mungkin dari code:
+  prioritas wgpu `WebGPU` membuat Bevy meminta limit baseline
+  WebGPU apa adanya ke `request_device`, yang bisa melebihi
+  kemampuan Mali-G52, dan backend GL bisa terpilih dengan limit
+  GLES lebih rendah; Bevy panic di `request_device().unwrap()`
+  sebelum layar pertama.
+- Startup Android dikembalikan ke jalur yang terbukti berhasil
+  dibuka: Vulkan saja, prioritas `Functionality` (limit/fitur
+  persis adapter), fitur bawaan tidak dikosongkan, memory hints
+  bawaan. Optimasi tetap dari build opt-level 3, preset aman
+  GPU, resolusi dinamis, dan aset ringan.
+- Script optimasi aset menulis glTF/tekstur secara atomik agar
+  build terputus tidak meninggalkan aset korup.
+- Belum teruji di HP fisik; bila masih crash, ambil logcat
+  filter `it-sims`/`AndroidRuntime` sesudah membuka game.

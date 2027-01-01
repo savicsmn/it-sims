@@ -43,8 +43,12 @@ def optimasi_gltf(path):
             pbr["metallicFactor"] = 0.1
             berubah += 1
     if berubah:
-        with open(path, "w") as f:
+        # Tulis atomik: build yang terputus di tengah tidak boleh
+        # meninggalkan glTF korup yang membuat game crash startup.
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
             json.dump(data, f, separators=(",", ":"))
+        os.replace(tmp, path)
     return berubah
 
 
@@ -57,7 +61,9 @@ def optimasi_tekstur(path):
         if w > 1024 or h > 512:
             skala = min(1024 / w, 256 / h) if w > h * 2 else min(512 / w, 512 / h)
             baru = (max(1, round(w * skala)), max(1, round(h * skala)))
-            im.resize(baru, Image.LANCZOS).save(path, optimize=True)
+            tmp = path + ".tmp.png"
+            im.resize(baru, Image.LANCZOS).save(tmp, optimize=True)
+            os.replace(tmp, path)
             return (w, h), baru
     return None
 

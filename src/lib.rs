@@ -43,6 +43,38 @@ use ui::UiPlugin;
 use ui::dialogs::DialogsPlugin;
 use world::WorldPlugin;
 
+/// Konfigurasi wgpu Android paling aman untuk startup.
+///
+/// Versi sebelumnya yang berhasil dibuka di Oppo A58 memakai
+/// backend Vulkan dan limit/fitur asli adapter
+/// (`Functionality`). Regresi force close langsung saat dibuka
+/// muncul sesudah prioritas diganti `WebGPU` + backend GL:
+/// prioritas WebGPU membuat Bevy meminta limit baseline WebGPU
+/// apa adanya ke `request_device`, dan sebagian limit itu bisa
+/// melebihi kemampuan Mali-G52/GLES sehingga Bevy panic di
+/// `request_device().unwrap()` sebelum layar pertama tampil.
+/// Backend GL juga bisa terpilih mendahului Vulkan dan limit
+/// GLES-nya lebih rendah lagi.
+///
+/// Jadi startup dikembalikan ke jalur yang terbukti jalan:
+/// Vulkan saja, limit/fitur persis adapter (tidak pernah
+/// melebihi kemampuan GPU), fitur bawaan Bevy tidak dikosongkan,
+/// dan memory hints bawaan. Optimasi performa tetap dari preset
+/// grafik, resolusi dinamis, dan aset ringan, bukan dari
+/// memaksa limit renderer.
+pub fn safe_android_wgpu_settings() -> WgpuSettings {
+    let mut settings = WgpuSettings {
+        instance_flags: InstanceFlags::empty(),
+        ..default()
+    };
+    settings.instance_flags = settings.instance_flags.with_env();
+    if std::env::var_os("WGPU_BACKEND").is_none() {
+        settings.backends = Some(bevy::render::settings::Backends::VULKAN);
+    }
+    settings.priority = bevy::render::settings::WgpuSettingsPriority::Functionality;
+    settings
+}
+
 /// Bangun aplikasi permainan lengkap. Dipisah dari `main` agar bisa diuji.
 pub fn build_app() -> App {
     let mut app = App::new();
@@ -64,30 +96,17 @@ pub fn build_app() -> App {
     // Build debug Android sebelumnya memakai `InstanceFlags::debugging()`
     // (DEBUG + VALIDATION + VALIDATION_INDIRECT_CALL) dari wgpu, yang sangat
     // berat di GPU HP. Validasi tetap bisa dinyalakan lewat env WGPU_VALIDATION=1.
-    let mut wgpu_settings = WgpuSettings {
-        instance_flags: InstanceFlags::empty(),
-        ..default()
-    };
-    wgpu_settings.instance_flags = wgpu_settings.instance_flags.with_env();
     #[cfg(target_os = "android")]
-    {
-        // Kompatibilitas MediaTek (Mali/PowerVR) dan Snapdragon
-        // (Adreno): Vulkan utama, GLES sebagai fallback bila
-        // adapter Vulkan tidak tersedia/gagal dibuat. Prioritas
-        // WebGPU membatasi fitur/limit ke baseline aman, bukan
-        // semua fitur adapter (Functionality) yang di driver
-        // Mali/Adreno lama bisa memicu force close dan jalur
-        // GPU-preprocessing bermasalah. Env WGPU_BACKEND tetap
-        // dihormati untuk diagnosis.
-        if std::env::var_os("WGPU_BACKEND").is_none() {
-            wgpu_settings.backends = Some(
-                bevy::render::settings::Backends::VULKAN | bevy::render::settings::Backends::GL,
-            );
-        }
-        wgpu_settings.priority = bevy::render::settings::WgpuSettingsPriority::WebGPU;
-        wgpu_settings.features = bevy::render::settings::WgpuFeatures::empty();
-        wgpu_settings.memory_hints = bevy::render::settings::MemoryHints::MemoryUsage;
-    }
+    let wgpu_settings = safe_android_wgpu_settings();
+    #[cfg(not(target_os = "android"))]
+    let wgpu_settings = {
+        let mut settings = WgpuSettings {
+            instance_flags: InstanceFlags::empty(),
+            ..default()
+        };
+        settings.instance_flags = settings.instance_flags.with_env();
+        settings
+    };
 
     let plugins = DefaultPlugins
         .set(LogPlugin {
