@@ -38,14 +38,25 @@ if [ ! -x "$ROOT/android/gradlew" ]; then
 fi
 
 python3 scripts/decode_aset.py
+python3 scripts/optimasi_aset_mobile.py
 
 MODE="${1:-debug}"
 if [ "$MODE" = "release" ]; then
   PROFILE_ARGS=(--release)
   GRADLE_TASK="assembleRelease"
 else
-  # Debug build dengan simbol di-strip agar APK debug tetap ringan (~140 MB, bukan 1 GB).
-  PROFILE_ARGS=(--config 'profile.dev.strip="symbols"')
+  # APK debug untuk dites di HP harus tetap dioptimalkan:
+  # profile dev mentah (opt-level 1 + debug-assertions) membuat
+  # game Bevy berjalan ~8 FPS dan rawan force close di HP kelas
+  # Helio G85. Tanda tangan tetap debug, kode dioptimalkan penuh.
+  PROFILE_ARGS=(
+    --config 'profile.dev.strip="symbols"'
+    --config 'profile.dev.opt-level=3'
+    --config 'profile.dev.debug=false'
+    --config 'profile.dev.debug-assertions=false'
+    --config 'profile.dev.overflow-checks=false'
+    --config 'profile.dev.incremental=false'
+  )
   GRADLE_TASK="assembleDebug"
 fi
 

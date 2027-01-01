@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::{Lang, Locale};
 use crate::save::storage::{DataDir, load_settings, save_settings};
 
+pub mod gpu;
+pub use gpu::{GpuClass, classify_gpu};
+
 /// Preset grafik yang bisa dipilih pemain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum GraphicsPreset {
@@ -51,7 +54,9 @@ impl GraphicsPreset {
     /// Depth32Float di WebGPU dan banyak GPU Android (terbukti error
     /// validasi render), jadi tidak dipakai.
     pub const fn fxaa_enabled(self) -> bool {
-        !matches!(self, Self::High)
+        // Rendah tanpa FXAA: pass fullscreen tambahan mahal di
+        // Mali/Adreno kelas bawah dan shader-nya rawan driver lama.
+        matches!(self, Self::Medium)
     }
 
     pub const fn label_key(self) -> &'static str {
@@ -65,13 +70,16 @@ impl GraphicsPreset {
     pub const fn shadow_map_size(self) -> usize {
         match self {
             Self::Low => 256,
-            Self::Medium => 1024,
+            Self::Medium => 512,
             Self::High => 2048,
         }
     }
 
     pub const fn shadows_enabled(self) -> bool {
-        !matches!(self, Self::Low)
+        // Bayangan directional menggandakan draw call scene; di HP
+        // kelas Helio G85/Snapdragon bawah itu penyebab FPS anjlok.
+        // Sedang memakai bayangan kontak murah di lantai.
+        matches!(self, Self::High)
     }
 
     /// MSAA per preset: Rendah/Sedang mati (+FXAA), Tinggi 4x.
@@ -85,8 +93,8 @@ impl GraphicsPreset {
     /// Anisotropic filtering tekstur per preset.
     pub const fn anisotropy(self) -> u16 {
         match self {
-            Self::Low => 4,
-            Self::Medium => 4,
+            Self::Low => 1,
+            Self::Medium => 2,
             Self::High => 8,
         }
     }
@@ -97,8 +105,8 @@ impl GraphicsPreset {
     /// resolusi dinamis boleh turun lagi saat FPS kurang.
     pub const fn render_scale(self) -> f32 {
         match self {
-            Self::Low => 0.75,
-            Self::Medium => 0.85,
+            Self::Low => 0.60,
+            Self::Medium => 0.75,
             Self::High => 1.0,
         }
     }
@@ -106,8 +114,8 @@ impl GraphicsPreset {
     /// Faktor resolusi dinamis terendah relatif skala preset.
     pub const fn dynamic_min_factor(self) -> f32 {
         match self {
-            Self::Low => 0.85,
-            Self::Medium => 0.75,
+            Self::Low => 0.70,
+            Self::Medium => 0.70,
             Self::High => 0.80,
         }
     }
@@ -118,7 +126,7 @@ impl GraphicsPreset {
             Self::Low => 1,
             // Sedang: dua lampu plafon; bias biru dashboard hanya
             // Tinggi (tiap PointLight menambah biaya per piksel).
-            Self::Medium => 2,
+            Self::Medium => 1,
             Self::High => 3,
         }
     }
@@ -129,7 +137,7 @@ impl GraphicsPreset {
             Self::Low => 1,
             // Ruangan kecil (~10 m): 2 cascade Sedang sudah rapat,
             // 4 cascade menggandakan render shadow map tanpa guna.
-            Self::Medium => 2,
+            Self::Medium => 1,
             Self::High => 4,
         }
     }
@@ -210,7 +218,16 @@ impl DynamicResolution {
         let min = preset.dynamic_min_factor();
         let old = self.factor;
         if fps < DYNAMIC_DROP_FPS {
-            self.factor = (self.factor - DYNAMIC_STEP).max(min);
+            // FPS sangat rendah (mis. 8): turun besar sekaligus,
+            // jangan menunggu banyak jendela 1,5 detik.
+            let step = if fps < 20.0 {
+                DYNAMIC_STEP * 3.0
+            } else if fps < 35.0 {
+                DYNAMIC_STEP * 2.0
+            } else {
+                DYNAMIC_STEP
+            };
+            self.factor = (self.factor - step).max(min);
         } else if fps >= DYNAMIC_RAISE_FPS {
             self.factor = (self.factor + DYNAMIC_STEP).min(1.0);
         }
@@ -232,6 +249,10 @@ pub struct Settings {
     pub auto_downgrade: bool,
     /// Tampilkan FPS kecil di pojok HUD saat shift.
     pub show_fps: bool,
+    /// Preset otomatis berdasarkan GPU sudah diterapkan sekali.
+    /// File lama tanpa field ini dianggap belum, jadi HP yang
+    /// crash di Sedang otomatis turun ke preset aman GPU-nya.
+    pub graphics_auto_applied: bool,
 }
 
 impl Default for Settings {
@@ -244,6 +265,7 @@ impl Default for Settings {
             muted: false,
             auto_downgrade: true,
             show_fps: true,
+            graphics_auto_applied: false,
         }
     }
 }
@@ -251,6 +273,8 @@ impl Default for Settings {
 impl Settings {
     pub fn cycle_graphics(&mut self) {
         self.graphics = self.graphics.next();
+        // Pilihan manual pemain tidak boleh ditimpa auto-preset.
+        self.graphics_auto_applied = true;
     }
 
     pub fn bump_sensitivity(&mut self, delta: f32) {
@@ -464,9 +488,9 @@ pub fn apply_graphics_settings(
 }
 
 /// Ambang FPS rata-rata jendela ukur untuk auto-turun.
-pub const AUTO_DOWNGRADE_FPS: f32 = 26.0;
+pub const AUTO_DOWNGRADE_FPS: f32 = 30.0;
 /// Panjang satu jendela ukur auto-turun (detik).
-pub const AUTO_DOWNGRADE_WINDOW_SECS: f32 = 2.0;
+pub const AUTO_DOWNGRADE_WINDOW_SECS: f32 = 1.5;
 /// Jendela buruk berurutan sebelum preset diturunkan (4 detik sustained).
 pub const AUTO_DOWNGRADE_STRIKES: u32 = 2;
 /// Jeda setelah turun sebelum boleh turun lagi (detik).
@@ -608,6 +632,30 @@ fn load_settings_startup(
     locale.set_lang(settings.lang);
 }
 
+/// Terapkan preset aman berdasarkan GPU sekali saja, sesudah
+/// adapter render diketahui. Mali-G52/Adreno bawah mulai di
+/// Rendah; pilihan manual pemain sesudahnya tidak ditimpa.
+fn apply_gpu_preset_once(
+    adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
+    mut settings: ResMut<Settings>,
+    dir: Res<DataDir>,
+) {
+    if settings.graphics_auto_applied {
+        return;
+    }
+    let Some(adapter) = adapter else {
+        return;
+    };
+    let class = classify_gpu(&adapter.name);
+    settings.graphics = class.recommended_preset();
+    settings.graphics_auto_applied = true;
+    persist_settings(&settings, &dir);
+    info!(
+        "GPU {} ({:?}, backend {:?}): preset awal {:?}",
+        adapter.name, class, adapter.backend, settings.graphics
+    );
+}
+
 pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
@@ -626,6 +674,7 @@ impl Plugin for SettingsPlugin {
                 apply_render_target.run_if(resource_exists::<Assets<Image>>),
             )
             .add_systems(Update, auto_downgrade_system)
-            .add_systems(Update, dynamic_resolution_system);
+            .add_systems(Update, dynamic_resolution_system)
+            .add_systems(Update, apply_gpu_preset_once);
     }
 }

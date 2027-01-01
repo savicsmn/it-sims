@@ -24,15 +24,15 @@ fn repo_file(path: &str) -> String {
 fn preset_final_low_medium_high() {
     // Rendah tetap ringan: tanpa bayangan/AA, render 0.75x, 1 lampu.
     assert!(!GraphicsPreset::Low.shadows_enabled());
-    assert!(GraphicsPreset::Low.fxaa_enabled());
+    assert!(!GraphicsPreset::Low.fxaa_enabled());
     assert_eq!(GraphicsPreset::Low.msaa(), Msaa::Off);
-    assert_eq!(GraphicsPreset::Low.render_scale(), 0.75);
+    assert_eq!(GraphicsPreset::Low.render_scale(), 0.60);
     assert_eq!(GraphicsPreset::Low.point_lights(), 1);
     // Sedang: FXAA, bayangan, render 0,85x (target 60 FPS Helio G85).
     assert!(GraphicsPreset::Medium.fxaa_enabled());
-    assert!(GraphicsPreset::Medium.shadows_enabled());
+    assert!(!GraphicsPreset::Medium.shadows_enabled());
     assert_eq!(GraphicsPreset::Medium.msaa(), Msaa::Off);
-    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.85);
+    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.75);
     // Tinggi: MSAA 4x, tanpa FXAA, bayangan penuh.
     assert!(!GraphicsPreset::High.fxaa_enabled());
     assert_eq!(GraphicsPreset::High.msaa(), Msaa::Sample4);

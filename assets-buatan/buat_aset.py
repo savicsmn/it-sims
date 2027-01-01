@@ -2439,8 +2439,10 @@ def write_gltf(mesh, tex_files):
             if ext:
                 entry["extensions"] = ext
             if d["alpha"]:
-                entry["alphaMode"] = "BLEND"
-                entry["doubleSided"] = True
+                # MASK, bukan BLEND: pass transparan + doubleSided
+                # berat dan rawan di GPU mobile kelas bawah.
+                entry["alphaMode"] = "MASK"
+                entry["alphaCutoff"] = 0.5
             mats.append(entry)
             mat_index[mat] = len(mats) - 1
         pos = b"".join(struct.pack("<3f", *v) for v in verts)
