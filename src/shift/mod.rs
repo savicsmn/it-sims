@@ -22,6 +22,7 @@ use crate::devices::led::NetworkStatus;
 use crate::incidents::{
     ActiveIncident, DailyPlan, IncidentStatus, TaskAction, activate_task_event, generate_plan_full,
 };
+use crate::live_network::LiveNetwork;
 use crate::network::model::{NetworkState, RouterConfig};
 use crate::save::storage::DataDir;
 use crate::save::{ActiveGame, model};
@@ -237,6 +238,7 @@ pub fn tick_shift(
     dir: Res<DataDir>,
     mut tally: ResMut<ShiftTally>,
     mut recap: ResMut<LastRecap>,
+    live: Res<LiveNetwork>,
 ) {
     if *state.get() != GameState::Shift {
         return;
@@ -291,6 +293,15 @@ pub fn tick_shift(
             plan.night,
         );
         *recap = new_recap;
+        recap.live_customers_repaired = live.stats.customers_repaired;
+        recap.live_complaints = live.stats.complaints;
+        recap.live_towers_restored = live.stats.towers_restored;
+        recap.live_rep_delta = live.stats.rep_delta;
+        recap.office_tickets_resolved = live.stats.office_tickets_resolved;
+        recap.meetings_protected = live.stats.meetings_protected;
+        recap.meeting_drops = live.stats.meeting_drops;
+        recap.pages_printed = live.stats.pages_printed;
+        recap.security_contained = live.stats.security_contained;
         if let Err(err) = game.save(&dir) {
             warn!("autosave akhir shift gagal: {err}");
         }
@@ -312,6 +323,7 @@ pub fn ensure_working_started(
     mut status: ResMut<NetworkStatus>,
     mut tally: ResMut<ShiftTally>,
     mut network: ResMut<NetworkState>,
+    mut live: ResMut<LiveNetwork>,
 ) {
     if *state.get() != GameState::Shift || *phase.get() != ShiftPhase::Working {
         return;
@@ -329,6 +341,11 @@ pub fn ensure_working_started(
             &mut tally,
             &mut network,
         );
+        live.reset_for_plan(&plan, &game.data, &network);
+        live.apply_incident(&incident);
+    } else if live.day != game.data.day || live.company_id != game.data.company {
+        live.reset_for_plan(&plan, &game.data, &network);
+        live.apply_incident(&incident);
     } else if !incident.is_active() {
         activate_due_task(&mut plan, &mut incident, clock.elapsed);
     }
@@ -341,6 +358,12 @@ impl Plugin for ShiftPlugin {
         app.init_resource::<ShiftClock>()
             .init_resource::<ShiftTally>()
             .init_resource::<LastRecap>()
+            .init_resource::<LiveNetwork>()
+            .init_resource::<DailyPlan>()
+            .init_resource::<ActiveIncident>()
+            .init_resource::<RouterConfig>()
+            .init_resource::<NetworkState>()
+            .init_resource::<NetworkStatus>()
             .add_systems(Update, (ensure_working_started, tick_shift).chain());
     }
 }

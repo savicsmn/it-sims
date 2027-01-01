@@ -44,22 +44,22 @@ pub struct ToolUpgrade {
 pub const TOOL_UPGRADES: [ToolUpgrade; 4] = [
     ToolUpgrade {
         id: "cable_tester_pro",
-        price: 400_000,
-        bonus_category: "physical",
-    },
-    ToolUpgrade {
-        id: "opm_pro",
         price: 500_000,
         bonus_category: "physical",
     },
     ToolUpgrade {
+        id: "opm_pro",
+        price: 700_000,
+        bonus_category: "physical",
+    },
+    ToolUpgrade {
         id: "laptop_terminal",
-        price: 750_000,
+        price: 1_000_000,
         bonus_category: "config",
     },
     ToolUpgrade {
         id: "splicer_fast",
-        price: 1_500_000,
+        price: 2_000_000,
         bonus_category: "physical",
     },
 ];

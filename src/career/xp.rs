@@ -1,11 +1,16 @@
-//! Konstanta dan fungsi kurva XP sesuai SPESIFIKASI-AI.md Bagian 9.
+//! Konstanta dan fungsi kurva XP (SPESIFIKASI-AI.md Bagian 9, diperpanjang
+//! 1 Jan 2027 atas perintah pengguna agar game tidak cepat tamat).
 //!
-//! XP lama dan sulit di semua tingkat. Angka ini acuan; boleh dituning
-//! sekitar ±20%, tidak boleh dipercepat drastis.
+//! XP lama dan sulit di semua tingkat. Simulasi karier sempurna hanya
+//! dari shift (`incidents::simulate_career`, tanpa XP kurikulum/sandbox/
+//! bonus alat): sebelum perubahan Kepala NOC mulai shift 58 dan Kepala
+//! kantor shift 79; sesudah perubahan Kepala NOC mulai shift 97 dan Kepala
+//! kantor shift 111. Pemain nyata yang sesekali gagal SLA berjalan
+//! lebih lama dari angka itu.
 
 /// Total XP kumulatif yang dibutuhkan untuk siap ujian promosi:
 /// Junior→Engineer, Engineer→Senior, Senior→Kepala NOC.
-pub const PROMOTION_XP: [u32; 3] = [3_000, 9_000, 20_000];
+pub const PROMOTION_XP: [u32; 3] = [5_000, 16_000, 38_000];
 
 /// Batas bawah pengali XP saat task jenis sama diulang (20% XP dasar).
 pub const MIN_REPEAT_FRACTION: f32 = 0.2;
@@ -44,4 +49,24 @@ pub fn next_promotion_xp(rank: &str) -> Option<u32> {
         "senior_noc" | "senior_office" => Some(PROMOTION_XP[2]),
         _ => None,
     }
+}
+
+/// Jarak XP antar tingkat penguasaan Kepala (kegiatan akhir tanpa
+/// jabatan baru): sesudah Kepala tercapai, target berikutnya selalu ada
+/// tiap 15.000 XP, ditampilkan di HUD menggantikan "MAX".
+pub const KEPALA_TIER_XP_STEP: u32 = 15_000;
+
+/// Tingkat penguasaan Kepala saat ini (1 = baru promosi), `None` bila
+/// belum Kepala. Diturunkan dari XP, jadi save lama tidak perlu migrasi.
+pub fn kepala_tier(rank: &str, xp: u32) -> Option<u32> {
+    if matches!(rank, "kepala_noc" | "kepala_office") {
+        Some(1 + xp.saturating_sub(PROMOTION_XP[2]) / KEPALA_TIER_XP_STEP)
+    } else {
+        None
+    }
+}
+
+/// XP target tingkat penguasaan Kepala berikutnya.
+pub fn next_kepala_tier_xp(rank: &str, xp: u32) -> Option<u32> {
+    kepala_tier(rank, xp).map(|tier| PROMOTION_XP[2] + tier * KEPALA_TIER_XP_STEP)
 }

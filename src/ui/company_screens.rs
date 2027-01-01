@@ -19,8 +19,8 @@ use bevy::ui_widgets::Button;
 
 use crate::career::company::{
     BUDGET_UPGRADES, BudgetError, CompanyDef, InterviewSession, JobOffer, TransferError,
-    accept_offer, budget_upgrade_level, companies_for_path, company_of, compute_offer,
-    reject_offer, spend_budget, start_interview, transfer_eligible,
+    accept_offer, budget_upgrade_level, budget_upgrade_price, companies_for_path, company_of,
+    compute_offer, reject_offer, spend_budget, start_interview, transfer_eligible,
 };
 use crate::i18n::Locale;
 use crate::incidents::TaskAction;
@@ -557,10 +557,12 @@ fn spawn_budget(panel: &mut ChildSpawnerCommands, locale: &Locale, active: &Acti
                 vec![
                     (
                         format!(
-                            "{} (Lv {}/3) - Rp{}",
+                            "{} (Lv {}/5) - Rp{}",
                             locale.t(&format!("company.budget.{}", upgrade.id)),
                             level,
-                            format_rupiah(upgrade.price)
+                            format_rupiah(
+                                budget_upgrade_price(data, upgrade.id).unwrap_or(upgrade.price)
+                            )
                         ),
                         15.0,
                         theme::TEXT,

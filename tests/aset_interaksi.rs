@@ -234,7 +234,7 @@ fn rack_progression_store_and_move_slots() {
     assert_eq!(buy_rack(&mut data, "olt"), BuyRackResult::RankTooLow);
     data.rank = "engineer_noc".to_string();
     assert_eq!(buy_rack(&mut data, "olt"), BuyRackResult::Bought);
-    assert_eq!(data.money, 7_500_000);
+    assert_eq!(data.money, 6_000_000);
     assert!(data.rack_slots.contains(&"olt".to_string()));
     assert_eq!(buy_rack(&mut data, "olt"), BuyRackResult::AlreadyOwned);
     // Geser ke slot kosong dan tukar posisi slot terisi.

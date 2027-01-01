@@ -294,3 +294,125 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
   (NaN/rentang), nilai save dijepit saat migrasi tanpa menghapus progres.
 - **Save tetap versi 5** (tidak ada field baru). i18n id/en paritas kunci
   baru About/menu/pengaturan/tutorial. Offline tanpa izin INTERNET tetap.
+
+
+## Progresi panjang (1 Jan 2027)
+
+- Atas perintah pengguna "Buat game nya nggk cepet tamat": ambang XP
+  promosi naik 3.000/9.000/20.000 menjadi 5.000/16.000/38.000, ujian
+  promosi mensyaratkan modul kurikulum jabatan saat ini tuntas
+  (Junior 1-2, Engineer 3-7, Senior 8-10) dan berisi 6 tantangan
+  (lulus minimal 4 benar), cooldown gagal +600 XP.
+- Pengulangan task kurikulum tidak lagi memberi XP (sebelumnya 20%
+  tanpa batas, bisa di-farming dengan klik berulang).
+- 28 insiden baru lintas jabatan/perusahaan (total 113 definisi),
+  termasuk eksklusif perusahaan, agar perpanjangan terasa variasi
+  bukan grind. Harga alat pribadi dan rack naik mengikuti progresi
+  yang lebih panjang; upgrade anggaran Kepala menjadi 5 level dengan
+  harga naik 1x-5x harga dasar.
+- Kegiatan akhir Kepala: tingkat penguasaan naik tiap +15.000 XP
+  (diturunkan dari XP, tanpa field save baru/migrasi), targetnya
+  tampil di HUD menggantikan "MAX".
+- Simulasi karier sempurna hanya dari shift (`simulate_career`, tanpa
+  XP kurikulum/sandbox/bonus alat): sebelum perubahan Kepala NOC
+  mulai shift 58 dan Kepala kantor shift 79; sesudahnya shift 97 dan
+  111, tiap jabatan 28-39 shift. Save lama tidak rusak: XP/jabatan
+  tetap, yang belum tuntas modulnya cukup menuntaskan modul syarat.
+- Optimisasi target ~60 FPS preset Sedang di Oppo A58 4G (Helio
+  G85/Mali-G52) atas perintah pengguna: Sedang tanpa MSAA (FXAA),
+  render 0,85x + resolusi dinamis turun bertahap 0,05 saat FPS
+  rata-rata < 50 (batas bawah faktor 0,75) dan naik lagi saat
+  >= 59, 2 cascade bayangan jarak maks 20 m, 2 lampu titik,
+  anisotropi 4, far kamera 30 m, kotak ruangan berbagi satu mesh
+  kubus satuan + material sewarna agar draw call ter-batch.
+  Tinggi tetap MSAA 4x resolusi penuh. FPS HP belum terukur;
+  angka 60 adalah target/estimasi, bukan klaim hasil ukur.
+
+## Jaringan hidup: pelanggan, tower, cuaca, listrik (1 Jan 2027)
+
+- Atas perintah pengguna, pelanggan ISP dan tower kini entitas hidup di
+  dashboard/peta, bukan hanya nama variabel task. Populasi mengikuti
+  skala perusahaan (NOC 12/18/24 pelanggan dan 3/6/10 tower; kantor
+  8/12/16 PC karyawan dan 1/2/4 AP lantai), masing-masing punya status
+  online/gangguan/offline/komplain/diperbaiki, sinyal, latency, trafik,
+  penyebab fault, dan timer komplain.
+- Cuaca dan listrik berpengaruh nyata selama shift: hujan menaikkan
+  latency/loss, badai menaikkan redaman fiber dan menurunkan sinyal
+  tower serta bisa memutus fiber/link, panas menaikkan suhu perangkat,
+  tegangan turun me-reboot sebagian ONT, listrik padam menguras UPS dan
+  baterai tower sampai genset mengambil alih atau tower/pelanggan jatuh.
+  Pemain bisa menyalakan genset lebih awal, mengurangi beban, atau
+  menguji/mengisi UPS dari dashboard; upgrade UPS anggaran memperlambat
+  pengurasan baterai.
+- Hasil simulasi disinkronkan sekali per detik ke `NetworkState`
+  (status/trafik/redaman/latency link, klien aktif OLT/router, log) dan
+  LED ruangan, sehingga dashboard, terminal, validasi, dan peta melihat
+  keadaan yang sama. HUD menampilkan ringkasan cuaca/listrik/pelanggan/
+  tower; panel dashboard diperbarui in-place saat revisi berubah, bukan
+  dibangun ulang per frame.
+- Insiden aktif menempel ke pelanggan/tower yang disebut variabel task.
+  Perbaikan jarak jauh dari dashboard berjalan bertahap (reboot ONT,
+  provisioning, reroute tower, dispatch fiber) dan memberi reputasi
+  terbatas; komplain yang dibiarkan terlalu lama menurunkan reputasi
+  terbatas. Task non-dashboard tidak bisa dilewati klik dashboard;
+  insiden dashboard mayor bisa selesai lewat perbaikan jarak jauh.
+- Save naik ke versi 7 untuk statistik pelanggan diperbaiki, komplain,
+  tower dipulihkan, dan kejadian listrik ditangani. Save v1-v6
+  termigrasi dengan statistik live mulai 0 tanpa menghapus progres.
+  Simulasi dibatasi 24 pelanggan + 10 tower dan tick 1 detik agar tetap
+  ringan; FPS HP fisik tetap belum terukur dan tidak diklaim.
+
+## IT kantor hidup dan uji keringanan (1 Jan 2027)
+
+- Atas perintah pengguna, jalur IT kantor kini hidup tanpa NPC 3D
+  berat: 8/12/16 karyawan data+teks menurut skala, departemen,
+  aktivitas bekerja/rapat/mencetak/menunggu bantuan, dan tiket teks
+  berkala (WiFi, printer, rapat, server file/email, bantuan PC)
+  dengan antrean maksimal 8. Tiket menua dan yang dibiarkan terlalu
+  lama menurunkan reputasi terbatas.
+- Kantor bertingkat 1/2/4 lantai mengikuti perusahaan. Tiap lantai
+  punya AP/WiFi klien+beban, ruang rapat, dan printer antrean/
+  kertas/toner. Tangga/lift dan panel lantai di ruangan memindah
+  lantai aktif; geometri yang sama mewakili lantai aktif dan lantai
+  lain tetap disimulasikan data agar tidak render ruangan bertumpuk.
+  Dashboard menampilkan semua lantai dan aksi memprioritaskan lantai
+  aktif.
+- Rapat berjalan terjadwal per lantai dan kualitasnya mengikuti
+  beban WiFi, loss/latency AP, dan listrik. Aksi dashboard
+  melindungi rapat dengan reservasi QoS 180 detik: selama AP dan
+  listrik hidup rapat terlindungi tidak putus, trafik lain
+  dikorbankan. Rapat tanpa perlindungan bisa putus dan mengirim
+  tiket. Printer benar-benar mengantre/mencetak, kertas/toner
+  berkurang, macet/kertas habis ditangani dari dashboard.
+- Server file dan email perusahaan punya status, beban, antrean,
+  penyimpanan, gangguan terjadwal, dan pemulihan failover/restart
+  bertahap. Keadaan lantai/layanan disinkronkan ke link/node
+  `NetworkState` kantor (router, AP, server, printer, PC) dan LED.
+- Keamanan siber edukatif bertahap: phishing dilaporkan karyawan;
+  ditahan sebelum diklik memberi hasil aman, diabaikan menjadi klik
+  lalu ransomware yang menjatuhkan server file dan reputasi.
+  Penanganan wajib berurutan isolasi endpoint/server, reset
+  password+cek MFA, restore dari backup bersih; tidak ada tebusan.
+  Tanpa ancaman, aksi keamanan menjalankan pelatihan phishing+MFA.
+  Insiden kantor printer/WiFi/rapat/email/server/keamanan menempel
+  ke keadaan live terkait dan bersih saat task selesai.
+- Statistik kantor (tiket ditutup, rapat dilindungi/putus, halaman
+  tercetak, keamanan tertahan) masuk rekap dan save versi 7 yang
+  sama; save lama memakai default 0.
+- Uji keringanan: `tests/performance_budget.rs` mengunci populasi,
+  anggaran frame simulasi, teks dashboard, anggaran piksel preset
+  Sedang Oppo A58, dan batas entity/material geometri kantor.
+  `examples/bench_live.rs` mengukur lokal 36.000 frame skenario
+  terberat. Hasil ukur VM profil dev 1 Jan 2027: NOC besar rata-rata
+  0,16 us/frame, p95 0,08 us, maks 44,12 us, alokasi tick
+  0,001/frame; kantor besar rata-rata 0,16 us/frame, p95 0,08 us,
+  maks 41,83 us, alokasi tick 0,005/frame. Dashboard+HUD hanya
+  refresh sekali per detik: 12,94 us NOC dan 18,37 us kantor per
+  refresh. Geometri kantor 63 Mesh3d, 23 WorldAssetRoot, 8 mesh
+  unik, 22 material unik (proksi draw call sebelum ekspansi
+  glTF/batch Bevy). Preset Sedang 2040x918 = 1.872.720 piksel
+  tanpa MSAA, 5,54x lebih kecil dari 10.368.000 sample native
+  MSAA4; resolusi dinamis terendah 1530x689 = 1.054.170 piksel.
+  Ini bukti CPU simulasi sangat ringan dan anggaran GPU jauh turun,
+  bukan klaim FPS Oppo A58; angka pasti tetap FPS counter HP fisik
+  sesudah build Codespace.

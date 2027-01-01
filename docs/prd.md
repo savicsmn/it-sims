@@ -157,6 +157,10 @@ Jam shift: 1 hari game = 1 shift; durasi nyata target 8–15 menit per shift (ja
 
 **Generator task harian:** seed = hash(slot_id, hari_ke, perusahaan_id). Dari seed dihasilkan: daftar insiden (jenis dari pool sesuai jabatan, variabel acak: subnet, VLAN ID, tower, nama pelanggan fiktif, penyebab, alat/merek), cuaca, kejadian khusus (VIP, audit, listrik). Hari yang sama di slot yang sama selalu menghasilkan task yang sama (anti save-scumming XP), hari berbeda variabel berubah.
 
+**Jaringan hidup:** pelanggan/ONT dan tower adalah entitas berstatus di dashboard/peta (online/gangguan/offline/komplain/diperbaiki, sinyal, latency, trafik, penyebab). Cuaca hujan/badai/panas dan listrik tegangan turun/padam berpengaruh nyata ke redaman fiber, sinyal/loss tower, suhu perangkat, UPS/genset, dan komplain pelanggan selama shift; hasilnya disinkronkan ke `NetworkState`. Pemain memperbaiki pelanggan/tower jarak jauh dan menangani genset/UPS dari dashboard; insiden aktif menempel ke pelanggan/tower terkait dan reputasi berubah dari komplain/perbaikan.
+
+**IT kantor hidup:** karyawan adalah data+tiket teks tanpa NPC 3D, bertingkat 1/2/4 lantai menurut perusahaan. Tiap lantai punya WiFi/AP, rapat terjadwal, dan printer antrean/kertas/toner; tangga/lift memindah lantai aktif tanpa render ruangan bertumpuk. Rapat dilindungi reservasi QoS agar tidak putus selama AP/listrik hidup. Server file/email punya beban, antrean, gangguan, dan pemulihan bertahap. Phishing yang diabaikan bisa menjadi ransomware; penanganan edukatifnya isolasi, reset password+MFA, lalu restore backup. Semua keadaan disinkronkan ke `NetworkState`, dashboard/HUD/rekap, dan save; simulasi tick 1 detik dengan populasi/tiket dibatasi agar ringan.
+
 Pool insiden per jabatan (minimal, dari NOC-INSIDEN.md):
 
 - **Junior NOC:** monitor dashboard+catat alert+buat tiket; ping/traceroute pelanggan putus; ONT pelanggan hang/LOS (restart & diagnosis jarak jauh dari NOC; router hanya core/edge di ruang NOC); AP offline (cek PoE/kabel); DNS salah (ping IP bisa, web tidak bisa); kabel LAN longgar LED mati; eskalasi dengan catatan diagnosis.
@@ -169,11 +173,11 @@ Tiap definisi insiden di `assets/data/incidents.ron` berisi: id, jabatan_min, ka
 
 ## 9. XP, reputasi, gaji, promosi, dipecat, pindah perusahaan
 
-- **XP lama dan sulit semua tingkat.** Acuan kurva (total XP kumulatif untuk *siap ujian* promosi): Junior→Engineer 3.000 XP; Engineer→Senior 9.000 XP; Senior→Kepala 20.000 XP. XP per task: rutin 5–15, junior 20–50, engineer 60–120, senior 150–300, mayor 400+. Dengan ±6–10 task/shift, Junior→Engineer terasa ±10–20 shift. Itu disengaja.
+- **XP lama dan sulit semua tingkat.** Acuan kurva (total XP kumulatif untuk *siap ujian* promosi, diperpanjang 1 Jan 2027 agar tidak cepat tamat): Junior→Engineer 5.000 XP; Engineer→Senior 16.000 XP; Senior→Kepala 38.000 XP. XP per task: rutin 5–15, junior 20–50, engineer 60–120, senior 150–300, mayor 400+. Simulasi karier sempurna hanya dari shift: Kepala NOC mulai shift 97 dan Kepala kantor shift 111 (sebelumnya 58/79), tiap jabatan 28-39 shift. Itu disengaja, dengan variasi insiden tiap jabatan/perusahaan agar tidak grind task yang sama.
 - **Pengulangan mengecil:** XP task jenis sama dalam 7 hari terakhir dikali `0.7^n` (n = jumlah pengulangan), minimum 20% XP dasar. Task sulit/config benar tanpa bantuan/pertama kali jenis itu: bonus ×1,5. Gagal SLA: XP 0 untuk task itu.
 - **Reputasi** 0–100, mulai 70. Selesai sebelum SLA +1..+3 (sesuai berat), lewat SLA −3..−8, insiden mayor gagal −15, config merusak jaringan lain −5. Reputasi 0 = **dipecat** (state Fired; karakter bisa melamar perusahaan lain dengan reputasi awal lebih rendah, atau slot dihapus pemain).
 - **Gaji** per shift sesuai jabatan+perusahaan (mis. Junior Rp150rb/shift game, naik tiap promosi; angka mata uang game, bukan klaim dunia nyata). Gaji untuk upgrade alat pribadi (OPM lebih akurat, splicer lebih cepat, laptop config membuka fitur terminal) dan biaya ujian/kursus. Alat perusahaan dasar selalu tersedia agar pemain tidak terkunci.
-- **Promosi = XP cukup + lulus ujian promosi** (Bagian 12). Gagal ujian: tetap jabatan lama, reputasi −2, boleh ujian lagi setelah +300 XP.
+- **Promosi = XP cukup + modul kurikulum jabatan saat ini tuntas (Junior modul 1-2, Engineer 3-7, Senior 8-10) + lulus ujian promosi** 6 tantangan, minimal 4 benar (Bagian 12). Pengulangan task kurikulum adalah latihan tanpa XP agar tidak bisa di-farming. Gagal ujian: tetap jabatan lama, reputasi −2, boleh ujian lagi setelah +600 XP. Sesudah Kepala, tingkat penguasaan naik tiap +15.000 XP dan upgrade anggaran perusahaan punya 5 level berharga naik, jadi kegiatan akhir tetap ada.
 - **Pindah perusahaan** (terbuka setelah Engineer): resign → daftar lowongan (3 perusahaan fiktif berbeda skala: ISP lokal kecil, ISP kota menengah, carrier besar) → wawancara berupa 3 skenario config/diagnosis → tawaran gaji sesuai hasil+reputasi → terima: XP/reputasi/gaji dasar ikut, topologi, merek alat dominan, dan pool insiden berubah; perusahaan lama bisa muncul sebagai kompetitor di event. Menolak tawaran tidak dihukum.
 
 ## 10. Model jaringan yang disimulasikan
@@ -302,7 +306,7 @@ Aset bebas ruangan (opsional, lisensi CC BY 4.0 wajib kredit bila dipakai): Vini
 ## 14. Preset grafik, suara, bahasa, tutorial, simpan
 
 - **Preset Rendah:** resolusi render 0.75×, tanpa bayangan dinamis, tekstur maks 256px, anti-alias mati/FXAA ringan, lampu sederhana, target 30 FPS HP kentang.
-- **Preset Sedang:** resolusi 1.0×, bayangan 1024 satu lampu, tekstur 512px, FXAA.
+- **Preset Sedang:** resolusi 0,85× + resolusi dinamis (turun bertahap saat FPS < 50), bayangan 1024 dua cascade jarak maks 20 m, dua lampu titik, tekstur 512px, FXAA (tanpa MSAA; target ~60 FPS di Helio G85/Mali-G52).
 - **Preset Tinggi:** resolusi 1.0×, bayangan 2048, tekstur penuh, MSAA bila GPU sanggup.
 - Deteksi awal: pilih Sedang, turunkan otomatis bila FPS <25 selama 10 detik (beri tahu pemain, bisa dimatikan).
 - **Suara efek saja, tanpa musik:** klik UI, alert, LED/error beep, colok kabel, sukses, gagal, kipas rack ambient pelan (bisa dimatikan). File .ogg pendek, lisensi jelas, volume di pengaturan. Jangan pakai suara berhak cipta.

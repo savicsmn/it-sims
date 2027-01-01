@@ -119,7 +119,7 @@ fn office_character_starts_as_junior_office() {
     assert_eq!(data.rank, "junior_office");
     assert_eq!(data.company, "kantor_kecil");
     assert_eq!(next_rank(&data.rank), Some("engineer_office"));
-    assert_eq!(next_promotion_xp(&data.rank), Some(3_000));
+    assert_eq!(next_promotion_xp(&data.rank), Some(5_000));
     assert_eq!(shift_pay(&data.rank), 150_000);
     // Karakter NOC tidak berubah.
     let noc = SaveData::new_character("Raka", CareerPath::Noc, Lang::Id);
@@ -158,13 +158,13 @@ fn office_pool_is_separate_and_covers_pc_printer_ap_switch_server() {
             "insiden kantor {needle} harus ada"
         );
     }
-    // Tiap jabatan kantor punya minimal 4 insiden non-rutin untuk ujian.
+    // Tiap jabatan kantor punya minimal 6 insiden non-rutin untuk ujian.
     for rank in ["engineer_office", "senior_office", "kepala_office"] {
         let count = definitions()
             .iter()
             .filter(|d| d.min_rank == rank && !d.is_routine())
             .count();
-        assert!(count >= 4, "pool ujian {rank} hanya {count}");
+        assert!(count >= 6, "pool ujian {rank} hanya {count}");
     }
     // XP kantor rentang PRD Bagian 9 per tingkat.
     for def in definitions().iter().filter(|d| d.path == "office") {
@@ -247,12 +247,28 @@ fn two_full_office_shifts_then_lawful_first_promotion() {
 
     // Lanjut shift sah sampai ambang ujian; harus belasan shift, bukan 1-2.
     let mut shifts = 2;
-    while game.data.xp < 3_000 {
+    while game.data.xp < 5_000 {
         play_full_shift(&mut game, &dir);
         shifts += 1;
-        assert!(shifts <= 30, "promosi pertama kelamaan: {shifts} shift");
+        assert!(shifts <= 50, "promosi pertama kelamaan: {shifts} shift");
     }
-    assert!(shifts >= 8, "promosi pertama terlalu cepat: {shifts} shift");
+    assert!(
+        shifts >= 20,
+        "promosi pertama terlalu cepat: {shifts} shift"
+    );
+    // Syarat kurikulum: modul 1-2 tuntas sebelum ujian terbuka.
+    assert_eq!(
+        exam_eligible(&game.data),
+        Err(ExamError::CurriculumIncomplete)
+    );
+    for module in [1u8, 2] {
+        for task in it_sims::education::curriculum::module_tasks(module) {
+            game.data
+                .completed_curriculum_tasks
+                .push(task.id.to_string());
+        }
+        game.data.completed_quizzes.push(module);
+    }
     assert_eq!(
         game.data.rank, "junior_office",
         "belum promosi sebelum ujian"
@@ -262,7 +278,7 @@ fn two_full_office_shifts_then_lawful_first_promotion() {
     let mut session = start_exam(&game.data, 42).expect("ujian kantor bisa mulai");
     assert!(!session.guidance);
     assert_eq!(session.to_rank, "engineer_office");
-    assert_eq!(session.challenges.len(), 4);
+    assert_eq!(session.challenges.len(), 6);
     for challenge in &session.challenges {
         let def = definitions()
             .iter()

@@ -18,7 +18,8 @@ android/build/
 
 # Hasil generate lokal
 /graphify-out/
-/examples/
+/examples/*
+!/examples/bench_live.rs
 /screenshots/
 *.muse-github-snapshot-sync.json
 

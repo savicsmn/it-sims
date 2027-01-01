@@ -17,7 +17,12 @@ use crate::devices::catalog::DeviceCatalog;
 use crate::devices::led::{LedKind, LedMaterials};
 use crate::devices::spawn::spawn_led;
 
-/// Collider ruang kantor: meja karyawan, meja printer, rak server.
+/// Penanda panel lantai aktif di dinding kantor (1..=4).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OfficeFloorMarker(pub u8);
+
+/// Collider ruang kantor: meja karyawan, meja printer, rak server,
+/// meja rapat, dan tangga antarlantai.
 pub fn office_colliders() -> Vec<Aabb2> {
     vec![
         Aabb2::new(-2.6, -1.1, 1.35, 0.42),
@@ -26,6 +31,8 @@ pub fn office_colliders() -> Vec<Aabb2> {
         Aabb2::new(3.55, -2.85, 0.52, 0.57),
         Aabb2::new(2.92, -2.10, 0.47, 0.27),
         Aabb2::new(-4.55, 2.2, 0.36, 0.75),
+        Aabb2::new(2.35, 2.25, 0.95, 0.48),
+        Aabb2::new(-4.20, 2.75, 0.55, 0.55),
     ]
 }
 
@@ -334,6 +341,150 @@ pub fn spawn_office_room(
             RoomKind::Office,
         );
     }
+
+    // Ruang rapat ringan: partisi kaca buram, meja, layar presentasi,
+    // kursi sederhana. Semua kotak mesh/material bersama, tanpa NPC.
+    let meeting_glass = Color::srgb(0.22, 0.38, 0.42);
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(0.05, 2.25, 2.35),
+        Vec3::new(1.18, 1.12, 2.25),
+        meeting_glass,
+    );
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(2.35, 2.25, 0.05),
+        Vec3::new(2.35, 1.12, 1.08),
+        meeting_glass,
+    );
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(1.90, 0.07, 0.96),
+        Vec3::new(2.35, 0.76, 2.25),
+        desk_top,
+    );
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(1.65, 0.68, 0.72),
+        Vec3::new(2.35, 0.37, 2.25),
+        desk_body,
+    );
+    let meeting_screen = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.08, 0.16, 0.24),
+        emissive: LinearRgba::rgb(0.12, 0.35, 0.55),
+        perceptual_roughness: 0.25,
+        ..default()
+    });
+    spawn_material_box_in(
+        commands,
+        meshes,
+        Vec3::new(1.55, 0.88, 0.04),
+        Vec3::new(2.35, 1.78, 3.42),
+        meeting_screen,
+        RoomKind::Office,
+    );
+    for x in [1.65, 2.35, 3.05] {
+        box_in(
+            commands,
+            meshes,
+            materials,
+            Vec3::new(0.46, 0.08, 0.46),
+            Vec3::new(x, 0.48, 1.52),
+            trim,
+        );
+        box_in(
+            commands,
+            meshes,
+            materials,
+            Vec3::new(0.46, 0.55, 0.07),
+            Vec3::new(x, 0.82, 1.30),
+            trim,
+        );
+    }
+
+    // Tangga/lift antarlantai di sudut kiri depan + panel lantai
+    // 1..=4. Hanya panel lantai perusahaan/aktif yang ditampilkan
+    // oleh sistem sinkronisasi; geometri lantai lain tidak dirender.
+    for step in 0..5 {
+        box_in(
+            commands,
+            meshes,
+            materials,
+            Vec3::new(1.05, 0.16, 0.28),
+            Vec3::new(-4.20, 0.10 + step as f32 * 0.18, 3.18 - step as f32 * 0.24),
+            desk_body,
+        );
+    }
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(0.05, 1.05, 1.35),
+        Vec3::new(-3.62, 0.85, 2.72),
+        trim,
+    );
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(1.15, 2.35, 0.06),
+        Vec3::new(-4.20, 1.18, 1.98),
+        accent_wall,
+    );
+    let floor_active_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.10, 0.55, 0.30),
+        emissive: LinearRgba::rgb(0.15, 1.25, 0.45),
+        perceptual_roughness: 0.35,
+        ..default()
+    });
+    for floor in 1..=4u8 {
+        let entity = spawn_material_box_in(
+            commands,
+            meshes,
+            Vec3::new(0.34, 0.34, 0.04),
+            Vec3::new(-0.75 + f32::from(floor - 1) * 0.50, 2.78, -3.42),
+            floor_active_mat.clone(),
+            RoomKind::Office,
+        );
+        commands
+            .entity(entity)
+            .insert((OfficeFloorMarker(floor), Visibility::Hidden));
+    }
+
+    // Tumpukan kertas printer + panel server file/email sebagai
+    // penanda visual layanan yang disimulasikan di dashboard.
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(0.42, 0.10, 0.30),
+        Vec3::new(3.42, 0.82, 0.62),
+        Color::srgb(0.88, 0.88, 0.84),
+    );
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(0.52, 0.16, 0.04),
+        Vec3::new(3.55, 1.78, -2.24),
+        Color::srgb(0.12, 0.45, 0.70),
+    );
+    box_in(
+        commands,
+        meshes,
+        materials,
+        Vec3::new(0.52, 0.16, 0.04),
+        Vec3::new(3.55, 1.42, -2.24),
+        Color::srgb(0.65, 0.35, 0.12),
+    );
 
     // LED indikator router/switch/server/AP.
     let led_mesh = meshes.add(Cuboid::new(0.04, 0.04, 0.025));

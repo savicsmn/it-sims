@@ -4,7 +4,7 @@ use it_sims::career::xp::{MIN_REPEAT_FRACTION, PROMOTION_XP, REPEAT_DECAY};
 
 #[test]
 fn promotion_thresholds_match_spec() {
-    assert_eq!(PROMOTION_XP, [3_000, 9_000, 20_000]);
+    assert_eq!(PROMOTION_XP, [5_000, 16_000, 38_000]);
 }
 
 #[test]

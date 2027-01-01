@@ -16,8 +16,8 @@ use it_sims::shift::recap::finish_shift_for;
 
 #[test]
 fn definitions_cover_junior_and_engineer_pools() {
-    // 50 pool NOC (M3-M5) + 35 pool kantor (M6).
-    assert_eq!(definitions().len(), 85);
+    // 64 pool NOC + 49 pool kantor (termasuk variasi progresi panjang).
+    assert_eq!(definitions().len(), 145);
     let junior = pool_for_rank("junior_noc");
     let engineer = pool_for_rank("engineer_noc");
     assert!(junior.iter().all(|d| d.min_rank == "junior_noc"));
@@ -123,7 +123,7 @@ fn simulation_20_shifts_xp_curve_is_slow() {
     assert!(sim[0].total_xp < PROMOTION_XP[0]);
     assert!(sim[1].total_xp < PROMOTION_XP[0]);
     // Setelah 20 shift sempurna, XP masuk akal: mendekati tapi tidak
-    // melonjak jauh melewati ambang Junior->Engineer (3000).
+    // melonjak jauh melewati ambang Junior->Engineer (5000).
     let total = sim.last().unwrap().total_xp;
     assert!(
         (1_200..=4_500).contains(&total),
@@ -155,7 +155,7 @@ fn night_pay_is_overtime_and_recap_records_it() {
 
 #[test]
 fn tool_upgrades_cost_money_and_give_bonus() {
-    let mut money = 600_000;
+    let mut money = 800_000;
     let mut owned: Vec<String> = Vec::new();
     assert_eq!(
         buy_tool(&mut money, &mut owned, "opm_pro"),
@@ -188,7 +188,7 @@ fn save_v2_migrates_to_v3_with_defaults() {
     obj.remove("fired_count");
     let migrated = migrate_value(value).expect("save v2 harus termigrasi");
     assert_eq!(migrated.save_version, SAVE_VERSION);
-    assert_eq!(SAVE_VERSION, 6);
+    assert_eq!(SAVE_VERSION, 7);
     assert!(migrated.task_history.is_empty());
     assert!(migrated.owned_tools.is_empty());
 }

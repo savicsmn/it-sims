@@ -91,15 +91,35 @@ impl Locale {
     }
 
     /// Ambil teks lalu ganti placeholder `{nama}` dengan nilai yang diberikan.
+    /// Satu lintasan tanpa `replace` berulang: dashboard live memanggil
+    /// ini sekali per detik dengan banyak parameter, cara lama membuat
+    /// ratusan alokasi String per refresh.
     pub fn t_params(&self, key: &str, params: &[(&str, String)]) -> String {
-        let mut out = self
-            .bundle()
-            .get(key)
-            .cloned()
-            .unwrap_or_else(|| key.to_string());
-        for (name, value) in params {
-            out = out.replace(&format!("{{{name}}}"), value);
+        let template = self.bundle().get(key).map_or(key, String::as_str);
+        if params.is_empty() {
+            return template.to_string();
         }
+        let capacity = template.len() + params.iter().map(|(_, value)| value.len()).sum::<usize>();
+        let mut out = String::with_capacity(capacity);
+        let mut rest = template;
+        while let Some(open) = rest.find('{') {
+            out.push_str(&rest[..open]);
+            let after_open = &rest[open + 1..];
+            let Some(close) = after_open.find('}') else {
+                out.push_str(&rest[open..]);
+                return out;
+            };
+            let name = &after_open[..close];
+            if let Some((_, value)) = params.iter().find(|(param, _)| *param == name) {
+                out.push_str(value);
+            } else {
+                out.push('{');
+                out.push_str(name);
+                out.push('}');
+            }
+            rest = &after_open[close + 1..];
+        }
+        out.push_str(rest);
         out
     }
 

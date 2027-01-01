@@ -10,10 +10,11 @@ use bevy::prelude::*;
 use crate::devices::led::NetworkStatus;
 use crate::i18n::Locale;
 use crate::incidents::ActiveIncident;
+use crate::live_network::LiveNetwork;
 use crate::network::model::{NetworkState, RouterConfig};
 use crate::states::{ActiveOverlay, GameState, ShiftPhase};
 use crate::ui::theme::{self, ModalUi};
-use dashboard::spawn_dashboard_ui;
+use dashboard::{refresh_live_dashboard, spawn_dashboard_ui};
 use forms::{RouterForm, handle_form_actions, refresh_form_ui, spawn_form_ui};
 use terminal::{TerminalState, handle_terminal_actions, refresh_terminal_ui, spawn_terminal_ui};
 
@@ -31,6 +32,7 @@ pub fn sync_overlay_ui(
     incident: Res<ActiveIncident>,
     status: Res<NetworkStatus>,
     network: Res<NetworkState>,
+    live: Res<LiveNetwork>,
     term: Res<TerminalState>,
 ) {
     // Modal config/dashboard/terminal hanya hidup saat shift
@@ -72,6 +74,7 @@ pub fn sync_overlay_ui(
                 &incident,
                 &status,
                 &network,
+                &live,
             );
         }
         ActiveOverlay::RouterConfig => {
@@ -89,6 +92,7 @@ impl Plugin for ConfigUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<RouterForm>()
             .init_resource::<TerminalState>()
+            .init_resource::<LiveNetwork>()
             .add_systems(
                 Update,
                 (
@@ -97,6 +101,7 @@ impl Plugin for ConfigUiPlugin {
                     sync_overlay_ui,
                     refresh_form_ui,
                     refresh_terminal_ui,
+                    refresh_live_dashboard,
                 ),
             );
     }

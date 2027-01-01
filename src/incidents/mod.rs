@@ -14,8 +14,9 @@ pub use definitions::{
     pool_for_company, pool_for_rank,
 };
 pub use generator::{
-    DailyPlan, PlannedTask, SimShift, TaskVariables, activate_task, activate_task_event,
-    event_task_id, generate_plan, generate_plan_full, incident_for_day, seed_for, simulate_shifts,
+    CareerSimShift, DailyPlan, PlannedTask, SimShift, TaskVariables, activate_task,
+    activate_task_event, event_task_id, generate_plan, generate_plan_full, incident_for_day,
+    seed_for, simulate_career, simulate_shifts,
 };
 pub use sla::format_mmss;
 

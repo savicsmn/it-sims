@@ -2,9 +2,10 @@
 
 use bevy::prelude::*;
 
-use crate::career::xp::next_promotion_xp;
+use crate::career::xp::{next_kepala_tier_xp, next_promotion_xp};
 use crate::i18n::Locale;
 use crate::incidents::{ActiveIncident, DailyPlan, IncidentStatus};
+use crate::live_network::LiveNetwork;
 use crate::player::interact::InteractionState;
 use crate::player::touch::TouchControls;
 use crate::save::ActiveGame;
@@ -22,6 +23,7 @@ pub enum HudField {
     Rank,
     Rep,
     Money,
+    Live,
     Alert,
     Prompt,
     Toast,
@@ -193,6 +195,12 @@ pub fn spawn_hud(mut commands: Commands) {
                 ));
                 panel.spawn((
                     Text::new(""),
+                    HudField::Live,
+                    theme::font(12.0),
+                    TextColor(theme::ACCENT),
+                ));
+                panel.spawn((
+                    Text::new(""),
                     HudField::Alert,
                     theme::font(12.0),
                     TextColor(theme::TEXT),
@@ -355,6 +363,7 @@ pub fn refresh_hud(
     clock: Res<ShiftClock>,
     incident: Res<ActiveIncident>,
     plan: Res<DailyPlan>,
+    live: Res<LiveNetwork>,
     mut cache: Local<Option<(u64, String)>>,
     interaction: Res<InteractionState>,
     state: Res<State<GameState>>,
@@ -426,6 +435,7 @@ pub fn refresh_hud(
         mix(incident.status as u64);
         mix(u64::from(plan.done));
         mix(u64::from(plan.total()));
+        mix(live.revision);
         mix(interaction.target.map_or(0, |t| t as u64 + 1));
         mix(u64::from(*overlay == ActiveOverlay::None));
         mix(if toast.remaining > 0.0 { 1 } else { 0 });
@@ -455,7 +465,10 @@ pub fn refresh_hud(
         ],
     );
     let rank_name = locale.t(&format!("rank.{}", data.rank));
+    // Kepala tidak berhenti di "MAX": targetnya tingkat penguasaan
+    // berikutnya tiap 15.000 XP (kegiatan akhir tetap punya tujuan).
     let next_xp = next_promotion_xp(&data.rank)
+        .or_else(|| next_kepala_tier_xp(&data.rank, data.xp))
         .map(|v| v.to_string())
         .unwrap_or_else(|| "MAX".to_string());
     let rank_line = locale.t_params(
@@ -468,6 +481,11 @@ pub fn refresh_hud(
     );
     let rep_line = locale.t_params("hud.reputation", &[("value", data.reputation.to_string())]);
     let money_line = locale.t_params("hud.money", &[("money", format_rupiah(data.money))]);
+    let live_line = if live.customers.is_empty() {
+        String::new()
+    } else {
+        live.hud_summary(&locale)
+    };
 
     let progress = locale.t_params(
         "hud.task_progress",
@@ -568,6 +586,7 @@ pub fn refresh_hud(
             HudField::Rank => &rank_line,
             HudField::Rep => &rep_line,
             HudField::Money => &money_line,
+            HudField::Live => &live_line,
             HudField::Alert => &alert_line,
             HudField::Prompt => &prompt_line,
             HudField::Toast => &toast_line,

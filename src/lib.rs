@@ -11,6 +11,7 @@ pub mod devices;
 pub mod education;
 pub mod i18n;
 pub mod incidents;
+pub mod live_network;
 pub mod minigames;
 pub mod network;
 pub mod player;
@@ -31,6 +32,7 @@ use bevy::window::WindowResolution;
 use devices::DevicesPlugin;
 use i18n::I18nPlugin;
 use incidents::IncidentsPlugin;
+use live_network::LiveNetworkPlugin;
 use player::PlayerPlugin;
 use save::SavePlugin;
 use settings::SettingsPlugin;
@@ -81,7 +83,7 @@ pub fn build_app() -> App {
         })
         .set(bevy::image::ImagePlugin {
             default_sampler: bevy::image::ImageSamplerDescriptor {
-                anisotropy_clamp: 8,
+                anisotropy_clamp: 4,
                 ..bevy::image::ImageSamplerDescriptor::linear()
             },
         })
@@ -101,6 +103,7 @@ pub fn build_app() -> App {
         .add_plugins(PlayerPlugin)
         .add_plugins(IncidentsPlugin)
         .add_plugins(ShiftPlugin)
+        .add_plugins(LiveNetworkPlugin)
         .add_plugins(TutorialPlugin)
         .add_plugins(UiPlugin)
         .add_plugins(DialogsPlugin)

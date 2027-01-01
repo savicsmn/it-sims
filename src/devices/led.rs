@@ -11,6 +11,8 @@ pub enum NetworkStatus {
     #[default]
     Healthy,
     DnsFailure,
+    Degraded,
+    Outage,
 }
 
 /// Jenis LED yang dipasang di depan perangkat.
@@ -46,8 +48,10 @@ pub struct LedMaterials {
 
 impl LedMaterials {
     fn for_state(&self, status: NetworkStatus, kind: LedKind) -> Handle<StandardMaterial> {
-        match (status, kind) {
-            (NetworkStatus::DnsFailure, LedKind::RouterStatus) => self.warning.clone(),
+        match status {
+            NetworkStatus::Outage => self.fault.clone(),
+            NetworkStatus::Degraded => self.warning.clone(),
+            NetworkStatus::DnsFailure if kind == LedKind::RouterStatus => self.warning.clone(),
             _ => self.normal.clone(),
         }
     }
