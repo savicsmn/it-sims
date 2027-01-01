@@ -7,6 +7,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 export PATH="$HOME/.cargo/bin:$PATH"
+# Build dir Rust di folder temp agar tidak memenuhi disk /workspaces (build Bevy ~26 GB).
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/tmp/opencode/it-sims-target}"
+mkdir -p "$CARGO_TARGET_DIR"
 
 # Gradle 8.6/AGP 8.4 butuh JDK 17; sistem bisa saja memakai JDK lebih baru.
 if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
