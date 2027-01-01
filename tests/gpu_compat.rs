@@ -53,9 +53,9 @@ fn preset_rendah_aman_untuk_driver_lama() {
     assert!(!low.fxaa_enabled());
     assert!(!low.shadows_enabled());
     assert_eq!(low.msaa(), bevy::prelude::Msaa::Off);
-    assert_eq!(low.render_scale(), 0.60);
+    assert_eq!(low.render_scale(), 0.50);
     assert_eq!(low.anisotropy(), 1);
-    assert_eq!(low.point_lights(), 1);
+    assert_eq!(low.point_lights(), 0);
 }
 
 #[test]

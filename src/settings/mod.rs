@@ -54,9 +54,11 @@ impl GraphicsPreset {
     /// Depth32Float di WebGPU dan banyak GPU Android (terbukti error
     /// validasi render), jadi tidak dipakai.
     pub const fn fxaa_enabled(self) -> bool {
-        // Rendah tanpa FXAA: pass fullscreen tambahan mahal di
-        // Mali/Adreno kelas bawah dan shader-nya rawan driver lama.
-        matches!(self, Self::Medium)
+        // Tanpa FXAA di Rendah/Sedang: pass fullscreen tambahan di
+        // resolusi native mahal di Mali/Adreno kelas bawah (FPS 9
+        // terukur di Oppo A58) dan shader-nya rawan driver lama.
+        // Render 3D diskalakan, tepinya memang lebih lembut.
+        false
     }
 
     pub const fn label_key(self) -> &'static str {
@@ -105,8 +107,8 @@ impl GraphicsPreset {
     /// resolusi dinamis boleh turun lagi saat FPS kurang.
     pub const fn render_scale(self) -> f32 {
         match self {
-            Self::Low => 0.60,
-            Self::Medium => 0.75,
+            Self::Low => 0.50,
+            Self::Medium => 0.65,
             Self::High => 1.0,
         }
     }
@@ -114,8 +116,8 @@ impl GraphicsPreset {
     /// Faktor resolusi dinamis terendah relatif skala preset.
     pub const fn dynamic_min_factor(self) -> f32 {
         match self {
-            Self::Low => 0.70,
-            Self::Medium => 0.70,
+            Self::Low => 0.60,
+            Self::Medium => 0.60,
             Self::High => 0.80,
         }
     }
@@ -123,10 +125,13 @@ impl GraphicsPreset {
     /// Jumlah lampu PointLight ruangan yang dinyalakan (Rendah: lampu sederhana).
     pub const fn point_lights(self) -> usize {
         match self {
-            Self::Low => 1,
-            // Sedang: dua lampu plafon; bias biru dashboard hanya
-            // Tinggi (tiap PointLight menambah biaya per piksel).
-            Self::Medium => 1,
+            // Rendah/Sedang tanpa PointLight: tiap lampu titik
+            // menambah biaya PBR per piksel di semua permukaan.
+            // Ambient + directional cukup untuk ruangan kecil;
+            // model perangkat unlit hasil penggabungan tidak
+            // memakai lampu sama sekali.
+            Self::Low => 0,
+            Self::Medium => 0,
             Self::High => 3,
         }
     }

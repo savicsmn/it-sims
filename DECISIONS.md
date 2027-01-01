@@ -464,3 +464,30 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
   build terputus tidak meninggalkan aset korup.
 - Belum teruji di HP fisik; bila masih crash, ambil logcat
   filter `it-sims`/`AndroidRuntime` sesudah membuka game.
+
+## FPS masih 9: gabung model statis (1 Jan 2027, belum commit)
+
+- Profil code/aset: tiap model glTF katalog 15-31 primitive,
+  masing-masing material + tekstur PBR sendiri. Ruang NOC awal
+  menampilkan ~317 primitive perangkat (14 penempatan 211 +
+  rack pertama 83 + perangkat perusahaan 23) ditambah kotak
+  ruangan/kabel/LED = ~400 draw call PBR bertekstur. Total
+  ter-spawn semua ruangan ~65 akar model, ~989 primitive.
+  Bottleneck draw call + fragment PBR di Mali-G52, bukan
+  simulasi (tick live terukur 0,16 mikrodetik/frame).
+- Perbaikan: preset Rendah/Sedang menggabung semua primitive
+  satu model jadi satu mesh vertex-color unlit bersama
+  (`src/world/merge.rs`), warna dari base_color/rata-rata
+  tekstur, shading dibakar ke vertex. Entity anak + handle
+  scene dibuang, tekstur model terlepas dari GPU. Label
+  tekstur hilang jadi plat warna rata-rata; bentuk/port/LED
+  tetap. Preset Tinggi tidak digabung; naik ke Tinggi sesudah
+  penggabungan butuh buka ulang game untuk detail penuh.
+- Draw call perangkat terlihat NOC awal: ~317 -> 19.
+  Semua akar ter-spawn: ~989 -> ~65.
+- Sekalian: FXAA mati di Sedang (pass fullscreen native),
+  PointLight 0 di Rendah/Sedang (ambient+directional saja),
+  render Rendah 0,50x Sedang 0,65x, resolusi dinamis minimum
+  faktor 0,60.
+- Belum teruji FPS di Oppo A58 fisik; angka pasti dari FPS
+  counter sesudah build Codespace. Jangan klaim 60 FPS.

@@ -3,6 +3,7 @@
 pub mod cable;
 pub mod company_visual;
 pub mod lighting;
+pub mod merge;
 pub mod noc_room;
 pub mod office_room;
 pub mod props;
@@ -522,6 +523,7 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<crate::live_network::LiveNetwork>()
+            .init_resource::<merge::MergeStats>()
             .add_systems(
                 Startup,
                 setup_world.after(crate::devices::led::prepare_led_materials),
@@ -535,6 +537,7 @@ impl Plugin for WorldPlugin {
                     company_visual::sync_company_visuals,
                     sync_room_occlusion,
                     racks::sync_rack_layout,
+                    merge::merge_static_models,
                 ),
             );
     }

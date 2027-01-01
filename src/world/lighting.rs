@@ -10,7 +10,7 @@ pub fn spawn_lighting(commands: &mut Commands, settings: &Settings) {
     let preset = settings.graphics;
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.62, 0.70, 0.82),
-        brightness: 175.0,
+        brightness: 320.0,
         affects_lightmapped_meshes: true,
     });
 
@@ -18,7 +18,7 @@ pub fn spawn_lighting(commands: &mut Commands, settings: &Settings) {
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(0.82, 0.90, 1.0),
-            illuminance: 1_100.0,
+            illuminance: 1_400.0,
             shadow_maps_enabled: preset.shadows_enabled(),
             ..default()
         },

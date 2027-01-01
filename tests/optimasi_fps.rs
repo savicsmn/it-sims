@@ -10,10 +10,10 @@ use it_sims::settings::{DynamicResolution, GraphicsPreset, cascade_config, scale
 fn preset_sedang_ringan_untuk_mali() {
     let m = GraphicsPreset::Medium;
     assert_eq!(m.msaa(), Msaa::Off);
-    assert!(m.fxaa_enabled());
-    assert_eq!(m.render_scale(), 0.75);
+    assert!(!m.fxaa_enabled());
+    assert_eq!(m.render_scale(), 0.65);
     assert_eq!(m.shadow_cascades(), 1);
-    assert_eq!(m.point_lights(), 1);
+    assert_eq!(m.point_lights(), 0);
     assert_eq!(m.anisotropy(), 2);
     assert!(!m.shadows_enabled());
     // Tinggi tidak ikut diturunkan.
@@ -27,7 +27,7 @@ fn anggaran_piksel_sedang_jauh_di_bawah_native_msaa4() {
     let native_samples = 2400u64 * 1080 * 4; // MSAA 4x lama
     let (w, h) = scaled_render_size(2400, 1080, GraphicsPreset::Medium.render_scale());
     let medium_pixels = u64::from(w) * u64::from(h);
-    assert_eq!((w, h), (1800, 810));
+    assert_eq!((w, h), (1560, 702));
     // Sampel fragment turun lebih dari 5x dibanding native MSAA 4x.
     assert!(
         medium_pixels * 5 < native_samples,
@@ -50,7 +50,7 @@ fn resolusi_dinamis_turun_dan_naik_berbatas() {
         dyn_res.observe(1.0 / 30.0, preset, true);
     }
     assert_eq!(dyn_res.factor(), preset.dynamic_min_factor());
-    assert!((dyn_res.effective_scale(preset) - 0.75 * 0.70).abs() < 1e-6);
+    assert!((dyn_res.effective_scale(preset) - 0.65 * 0.60).abs() < 1e-6);
     // 60 FPS berkelanjutan: naik kembali sampai 1,0, tidak lebih.
     for _ in 0..60 * 30 {
         dyn_res.observe(1.0 / 60.0, preset, true);
