@@ -88,6 +88,8 @@ fn spawn_tutorial_ui(mut commands: Commands) {
                 ..default()
             },
             BackgroundColor(theme::OVERLAY),
+            // Di atas dialog fase (z30), di bawah monitor/edukasi.
+            GlobalZIndex(35),
             TutorialUi,
         ))
         .with_children(|root| {

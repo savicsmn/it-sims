@@ -8,6 +8,7 @@ use crate::incidents::{ActiveIncident, DailyPlan, IncidentStatus};
 use crate::player::interact::InteractionState;
 use crate::player::touch::TouchControls;
 use crate::save::ActiveGame;
+use crate::settings::Settings;
 use crate::shift::clock::{ShiftClock, format_game_time, format_remaining};
 use crate::states::{ActiveOverlay, GameState, ShiftPhase};
 use crate::ui::actions::UiAction;
@@ -29,6 +30,46 @@ pub enum HudField {
 /// Tombol sentuh Interaksi: hanya tampil saat perangkat dalam jangkauan.
 #[derive(Component)]
 pub struct InteractButton;
+
+/// Label FPS kecil di pojok HUD shift (dekoratif, tidak menangkap klik).
+#[derive(Component)]
+pub struct FpsText;
+
+/// Pengukur FPS ringan: frame dihitung selama satu detik, teks hanya
+/// diperbarui sekali per detik, bukan tiap frame.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct FpsMeter {
+    elapsed_micros: u64,
+    frames: u32,
+}
+
+impl FpsMeter {
+    /// Beri satu frame; kembalikan FPS rata-rata bila jendela satu
+    /// detik sudah penuh, selain itu `None` (teks tidak diubah).
+    pub fn observe(&mut self, delta_secs: f32) -> Option<u32> {
+        if !delta_secs.is_finite() || delta_secs <= 0.0 {
+            return None;
+        }
+        // Hitch loading/resume yang sangat panjang dijepit agar satu
+        // frame macet tidak membuat angka FPS runtuh sesaat. Akumulasi
+        // mikrodetik integer menghindari galat float di batas 1 detik.
+        self.elapsed_micros += (delta_secs.min(1.0) * 1_000_000.0).round() as u64;
+        self.frames += 1;
+        if self.elapsed_micros < 1_000_000 {
+            return None;
+        }
+        let fps =
+            (f64::from(self.frames) * 1_000_000.0 / self.elapsed_micros as f64).round() as u32;
+        self.elapsed_micros = 0;
+        self.frames = 0;
+        Some(fps)
+    }
+
+    pub fn reset(&mut self) {
+        self.elapsed_micros = 0;
+        self.frames = 0;
+    }
+}
 
 #[derive(Component)]
 pub struct JoystickBase;
@@ -77,8 +118,15 @@ pub fn spawn_hud(mut commands: Commands) {
                 position_type: PositionType::Absolute,
                 left: px(0),
                 top: px(0),
+                // HUD mulai tersembunyi; refresh_hud menampilkannya
+                // hanya saat Working/Paused. Dulu HUD tampil full-screen
+                // di atas briefing dan memblokir tombolnya.
+                display: Display::None,
                 ..default()
             },
+            // Akar HUD full-screen tidak boleh menangkap klik; hanya
+            // tombol anaknya (Jeda/Interaksi) yang pickable.
+            Pickable::IGNORE,
             HudUi,
         ))
         .with_children(|root| {
@@ -98,6 +146,7 @@ pub fn spawn_hud(mut commands: Commands) {
                 },
                 BackgroundColor(mix(theme::PANEL, 0.82)),
                 BorderColor::all(theme::BUTTON_BORDER),
+                Pickable::IGNORE,
             ))
             .with_children(|panel| {
                 panel
@@ -151,19 +200,47 @@ pub fn spawn_hud(mut commands: Commands) {
             });
 
             // Tombol kanan atas: Peta dan Jeda.
-            root.spawn((Node {
-                position_type: PositionType::Absolute,
-                right: px(18),
-                top: px(14),
-                flex_direction: FlexDirection::Row,
-                column_gap: px(8),
-                ..default()
-            },))
-                .with_children(|row| {
-                    // Aplikasi perangkat, dashboard/peta, dan terminal
-                    // dibuka dari monitor meja NOC/IT, bukan tombol HUD.
-                    row.spawn(theme::button_i18n(UiAction::ShiftPause, "hud.pause", 100.0));
-                });
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(18),
+                    top: px(14),
+                    flex_direction: FlexDirection::Row,
+                    column_gap: px(8),
+                    ..default()
+                },
+                // Wadah dekoratif tidak menangkap klik; tombol Jeda
+                // di dalamnya tetap pickable.
+                Pickable::IGNORE,
+            ))
+            .with_children(|row| {
+                // Aplikasi perangkat, dashboard/peta, dan terminal
+                // dibuka dari monitor meja NOC/IT, bukan tombol HUD.
+                row.spawn(theme::button_i18n(UiAction::ShiftPause, "hud.pause", 100.0));
+            });
+
+            // FPS kecil di pojok kanan atas, di bawah tombol Jeda.
+            // Mulai tersembunyi; refresh_fps menampilkannya hanya
+            // saat shift berjalan dan pengaturan FPS aktif.
+            root.spawn((
+                Text::new("FPS --"),
+                FpsText,
+                theme::font(12.0),
+                TextColor(theme::TEXT_DIM),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(18),
+                    top: px(64),
+                    padding: UiRect::axes(px(8), px(3)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(theme::RADIUS)),
+                    display: Display::None,
+                    ..default()
+                },
+                BackgroundColor(mix(theme::PANEL, 0.82)),
+                BorderColor::all(theme::BUTTON_BORDER),
+                Pickable::IGNORE,
+            ));
 
             // Crosshair.
             root.spawn((
@@ -178,6 +255,7 @@ pub fn spawn_hud(mut commands: Commands) {
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.95, 1.0, 1.0, 0.85)),
+                Pickable::IGNORE,
             ));
 
             // Toast di tengah atas.
@@ -191,6 +269,7 @@ pub fn spawn_hud(mut commands: Commands) {
                     justify_content: JustifyContent::Center,
                     ..default()
                 },
+                Pickable::IGNORE,
                 children![(
                     Text::new(""),
                     HudField::Toast,
@@ -248,6 +327,7 @@ pub fn spawn_hud(mut commands: Commands) {
                 },
                 BackgroundColor(theme::OVERLAY),
                 BorderColor::all(theme::BUTTON_BORDER),
+                Pickable::IGNORE,
                 JoystickBase,
             ));
             root.spawn((
@@ -261,6 +341,7 @@ pub fn spawn_hud(mut commands: Commands) {
                     ..default()
                 },
                 BackgroundColor(theme::PRIMARY_BG),
+                Pickable::IGNORE,
                 JoystickKnob,
             ));
         });
@@ -310,7 +391,9 @@ pub fn refresh_hud(
     }
     // Tombol Interaksi hanya saat perangkat dalam jangkauan dan
     // tidak ada overlay; diperbarui sebelum cache teks.
-    let interact_visible = interaction.target.is_some() && *overlay == ActiveOverlay::None;
+    let interact_visible = *phase.get() == ShiftPhase::Working
+        && interaction.target.is_some()
+        && *overlay == ActiveOverlay::None;
     for mut node in &mut interact_buttons {
         let target = if interact_visible {
             Display::Flex
@@ -491,6 +574,55 @@ pub fn refresh_hud(
         };
         if text.as_str() != value.as_str() {
             **text = value.clone();
+        }
+    }
+}
+
+/// Perbarui label FPS sekali per detik saat shift berjalan/jeda dan
+/// pengaturan FPS aktif; selain itu label disembunyikan. Query-nya
+/// satu node kecil dan teks hanya ditulis saat angka berubah.
+pub fn refresh_fps(
+    settings: Res<Settings>,
+    state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
+    time: Res<Time>,
+    mut meter: Local<FpsMeter>,
+    mut was_visible: Local<bool>,
+    mut labels: Query<(&mut Node, &mut Text), With<FpsText>>,
+) {
+    let visible = settings.show_fps
+        && *state.get() == GameState::Shift
+        && matches!(*phase.get(), ShiftPhase::Working | ShiftPhase::Paused);
+    if !visible {
+        meter.reset();
+        *was_visible = false;
+        for (mut node, _) in &mut labels {
+            if node.display != Display::None {
+                node.display = Display::None;
+            }
+        }
+        return;
+    }
+    if !*was_visible {
+        meter.reset();
+        *was_visible = true;
+        for (_, mut text) in &mut labels {
+            if text.as_str() != "FPS --" {
+                **text = "FPS --".to_string();
+            }
+        }
+    }
+    for (mut node, _) in &mut labels {
+        if node.display != Display::Flex {
+            node.display = Display::Flex;
+        }
+    }
+    if let Some(fps) = meter.observe(time.delta_secs()) {
+        let value = format!("FPS {fps}");
+        for (_, mut text) in &mut labels {
+            if text.as_str() != value {
+                **text = value.clone();
+            }
         }
     }
 }

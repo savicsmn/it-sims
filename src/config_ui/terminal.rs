@@ -419,7 +419,15 @@ pub fn handle_terminal_actions(
     });
     for action in actions {
         match action {
-            UiAction::OpenTerminal => *overlay = ActiveOverlay::Terminal,
+            UiAction::OpenTerminal => {
+                // Hanya dari dashboard/monitor saat shift berjalan.
+                if matches!(
+                    *overlay,
+                    ActiveOverlay::Map | ActiveOverlay::Monitor | ActiveOverlay::Terminal
+                ) {
+                    *overlay = ActiveOverlay::Terminal;
+                }
+            }
             UiAction::TerminalQuickPing => {
                 term.execute(&network, &format!("ping {PUBLIC_DNS}"));
             }
@@ -483,6 +491,8 @@ pub fn spawn_terminal_ui(commands: &mut Commands, locale: &Locale, term: &Termin
                 ..default()
             },
             BackgroundColor(theme::OVERLAY),
+            // Di atas HUD/dialog fase, setara monitor perangkat.
+            GlobalZIndex(40),
             ModalUi,
         ))
         .id();

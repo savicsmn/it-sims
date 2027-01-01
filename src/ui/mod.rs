@@ -106,6 +106,7 @@ impl Plugin for UiPlugin {
             .add_systems(Update, menus::handle_menu_actions)
             .add_systems(Update, menus::refresh_value_labels)
             .add_systems(Update, hud::refresh_hud)
+            .add_systems(Update, hud::refresh_fps)
             .add_systems(Update, hud::refresh_joystick);
     }
 }

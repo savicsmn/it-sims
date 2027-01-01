@@ -15,12 +15,9 @@ impl Plugin for PlayerPlugin {
             .init_resource::<touch::TouchControls>()
             .init_resource::<interact::InteractionState>()
             .add_systems(
-                OnEnter(crate::states::ShiftPhase::Working),
-                controller::reset_player,
-            )
-            .add_systems(
                 Update,
                 (
+                    controller::reset_player_on_shift_start,
                     touch::read_touch,
                     interact::update_interaction_target,
                     controller::update_cursor_grab,

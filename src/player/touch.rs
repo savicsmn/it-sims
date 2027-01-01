@@ -35,17 +35,21 @@ pub struct TouchState {
 }
 
 /// Baca event sentuh dan perbarui `TouchControls`.
+#[allow(clippy::too_many_arguments)]
 pub fn read_touch(
     window: Query<&Window>,
     mut touch_inputs: MessageReader<TouchInput>,
     state: Res<State<GameState>>,
     phase: Res<State<ShiftPhase>>,
     overlay: Res<ActiveOverlay>,
+    edu: Res<crate::ui::education_screens::EduScreen>,
     mut controls: ResMut<TouchControls>,
     mut internal: Local<TouchState>,
 ) {
     controls.look_delta = Vec2::ZERO;
-    let enabled = gameplay_input_enabled(state.get(), phase.get(), &overlay);
+    // Sentuhan mini-game/edukasi tidak boleh ikut menggerakkan
+    // joystick/lihat di belakang overlay.
+    let enabled = gameplay_input_enabled(state.get(), phase.get(), &overlay) && !edu.is_open();
 
     let Ok(window) = window.single() else {
         touch_inputs.clear();

@@ -73,6 +73,7 @@ fn save(active: &mut ActiveGame, dir: &DataDir) {
 pub fn handle_company_actions(
     mut pending: ResMut<PendingAction>,
     state: Res<State<GameState>>,
+    phase: Res<State<ShiftPhase>>,
     mut next_state: ResMut<NextState<GameState>>,
     mut next_phase: ResMut<NextState<ShiftPhase>>,
     mut overlay: ResMut<ActiveOverlay>,
@@ -106,6 +107,13 @@ pub fn handle_company_actions(
     for action in actions {
         match action {
             UiAction::CompanyOpen => {
+                // Perusahaan dibuka dari jeda/rekap/dipecat, bukan
+                // menutupi briefing/gameplay.
+                if *state.get() == GameState::Shift
+                    && !matches!(*phase.get(), ShiftPhase::Paused | ShiftPhase::Recap)
+                {
+                    continue;
+                }
                 if screen.stack.is_empty() {
                     screen.stack.push(CompanyPage::Overview);
                     screen.message.clear();

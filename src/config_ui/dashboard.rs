@@ -41,6 +41,8 @@ pub fn spawn_dashboard_ui(
                 ..default()
             },
             BackgroundColor(theme::OVERLAY),
+            // Di atas HUD/dialog fase, setara monitor perangkat.
+            GlobalZIndex(40),
             ModalUi,
         ))
         .id();
