@@ -57,6 +57,17 @@ pub struct MergePart<'a> {
 /// DirectionalLight ruangan) untuk shading vertex sederhana.
 const BAKE_LIGHT_DIR: Vec3 = Vec3::new(0.45, 0.75, 0.35);
 
+/// Maksimum akar model digabung per frame. Menggabung puluhan
+/// model dalam satu frame (saat banyak scene selesai termuat
+/// bersamaan) membuat lonjakan alokasi CPU + upload GPU yang
+/// bisa membunuh proses di Mali kelas bawah; disebar per frame
+/// hasilnya sama, puncaknya jauh lebih rendah.
+pub const MAX_MERGES_PER_FRAME: usize = 2;
+
+/// Batas vertex satu mesh gabungan. Di atas ini model dibiarkan
+/// apa adanya daripada mengalokasikan mesh raksasa.
+pub const MAX_MERGED_VERTICES: usize = 300_000;
+
 /// Gabung banyak primitive jadi satu mesh vertex-color.
 /// Kembalikan `None` bila tidak ada geometri yang bisa digabung.
 pub fn merge_parts(parts: &[MergePart<'_>]) -> Option<Mesh> {
@@ -71,6 +82,25 @@ pub fn merge_parts(parts: &[MergePart<'_>]) -> Option<Mesh> {
         else {
             continue;
         };
+        // Geometri/transform rusak (NaN/inf, indeks di luar
+        // rentang) dilewati utuh: mesh NaN bisa membuat driver
+        // Mali crash, bukan sekadar gambar salah.
+        if positions.len() + src_pos.len() > MAX_MERGED_VERTICES
+            || !part.transform.matrix3.is_finite()
+            || !part.transform.translation.is_finite()
+            || src_pos.iter().any(|p| !p.iter().all(|v| v.is_finite()))
+            || !part.color.iter().all(|v| v.is_finite())
+        {
+            continue;
+        }
+        let index_ok = match part.mesh.indices() {
+            Some(Indices::U16(idx)) => idx.iter().all(|i| (*i as usize) < src_pos.len()),
+            Some(Indices::U32(idx)) => idx.iter().all(|i| (*i as usize) < src_pos.len()),
+            None => true,
+        };
+        if !index_ok {
+            continue;
+        }
         let src_normals = match part.mesh.attribute(Mesh::ATTRIBUTE_NORMAL) {
             Some(VertexAttributeValues::Float32x3(n)) if n.len() == src_pos.len() => Some(n),
             _ => None,
@@ -112,7 +142,9 @@ pub fn merge_parts(parts: &[MergePart<'_>]) -> Option<Mesh> {
     }
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
+        // Hanya render world: salinan CPU dibuang sesudah upload
+        // GPU, menghemat RAM di HP.
+        RenderAssetUsages::RENDER_WORLD,
     );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
@@ -185,9 +217,10 @@ pub fn merge_static_models(
     mut materials: ResMut<Assets<StandardMaterial>>,
     images: Res<Assets<Image>>,
     mut stats: ResMut<MergeStats>,
+    asset_server: Res<AssetServer>,
     mut shared_material: Local<Option<Handle<StandardMaterial>>>,
     roots: Query<
-        (Entity, &GlobalTransform),
+        (Entity, &GlobalTransform, &WorldAssetRoot),
         (
             With<WorldAssetRoot>,
             Without<MergedStatic>,
@@ -214,7 +247,26 @@ pub fn merge_static_models(
         })
         .clone();
 
-    for (root, root_global) in &roots {
+    let mut merged_this_frame = 0usize;
+    for (root, root_global, scene_root) in &roots {
+        if merged_this_frame >= MAX_MERGES_PER_FRAME {
+            break;
+        }
+        // Scene gagal termuat (aset hilang/rusak): tandai selesai
+        // dan biarkan kosong, jangan pindai ulang tiap frame.
+        // Scene masih memuat: tunggu, jangan gabung separuh.
+        match asset_server.get_load_state(scene_root.0.id()) {
+            Some(bevy::asset::LoadState::Failed(_)) => {
+                warn!(
+                    "scene model gagal termuat, dilewati: {:?}",
+                    scene_root.0.path()
+                );
+                commands.entity(root).insert(MergedStatic);
+                continue;
+            }
+            Some(bevy::asset::LoadState::Loading) => continue,
+            _ => {}
+        }
         // Kumpulkan semua keturunan.
         let mut descendants: Vec<Entity> = Vec::new();
         let mut stack: Vec<Entity> = children
@@ -252,6 +304,14 @@ pub fn merge_static_models(
         if parts.is_empty() {
             continue;
         }
+        // Semua mesh bagian harus sudah termuat; menggabung
+        // separuh akan membuang sisa model permanen.
+        if parts
+            .iter()
+            .any(|(handle, _, _)| meshes.get(handle).is_none())
+        {
+            continue;
+        }
         let merge_input: Vec<MergePart<'_>> = parts
             .iter()
             .filter_map(|(handle, transform, color)| {
@@ -263,6 +323,10 @@ pub fn merge_static_models(
             })
             .collect();
         let Some(merged) = merge_parts(&merge_input) else {
+            // Geometri tidak bisa digabung (rusak/terlalu besar):
+            // biarkan model asli tampil, jangan coba lagi tiap frame.
+            warn!("model tidak bisa digabung, dibiarkan apa adanya");
+            commands.entity(root).insert(MergedStatic);
             continue;
         };
         let primitive_count = merge_input.len();
@@ -283,6 +347,7 @@ pub fn merge_static_models(
                 MeshMaterial3d(material.clone()),
                 Transform::IDENTITY,
             ));
+        merged_this_frame += 1;
         stats.roots += 1;
         stats.primitives_before += primitive_count;
         stats.draws_after += 1;

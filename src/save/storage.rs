@@ -166,3 +166,44 @@ pub fn save_settings(dir: &DataDir, settings: &Settings) -> Result<(), String> {
     fs::rename(&tmp, &path).map_err(|err| format!("gagal memindahkan pengaturan: {err}"))?;
     Ok(())
 }
+
+/// Penanda sesi berjalan untuk pemutus crash-loop: ditulis saat
+/// startup dan saat masuk shift, dihapus sesudah sesi stabil.
+/// Bila file ini masih ada di startup berikutnya, sesi sebelumnya
+/// berakhir tidak bersih (force close/OOM/driver), jadi game
+/// masuk mode aman preset Rendah alih-alih mengulang crash yang sama.
+fn startup_guard_path(dir: &Path) -> PathBuf {
+    dir.join("startup-guard.txt")
+}
+
+/// True bila sesi sebelumnya tidak sempat menghapus penanda stabil.
+pub fn previous_run_unclean(dir: &DataDir) -> bool {
+    startup_guard_path(&dir.0).exists()
+}
+
+/// Tulis penanda sesi berjalan. Kegagalan IO tidak boleh crash.
+pub fn arm_startup_guard(dir: &DataDir) {
+    if fs::create_dir_all(&dir.0).is_ok() {
+        let _ = fs::write(startup_guard_path(&dir.0), "berjalan\n");
+    }
+}
+
+/// Hapus penanda sesudah sesi terbukti stabil.
+pub fn clear_startup_guard(dir: &DataDir) {
+    let _ = fs::remove_file(startup_guard_path(&dir.0));
+}
+
+/// Catat panic terakhir ke file agar bisa dibaca di startup
+/// berikutnya tanpa adb/logcat. Kegagalan IO diabaikan.
+pub fn write_crash_log(dir: &Path, message: &str) {
+    if fs::create_dir_all(dir).is_ok() {
+        let _ = fs::write(dir.join("crash-log.txt"), message);
+    }
+}
+
+/// Isi log panic sesi sebelumnya, bila ada dan tidak kosong.
+pub fn read_crash_log(dir: &DataDir) -> Option<String> {
+    let raw = fs::read_to_string(dir.0.join("crash-log.txt")).ok()?;
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
