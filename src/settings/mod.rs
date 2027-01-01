@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::{Lang, Locale};
 use crate::save::storage::{
     DataDir, arm_startup_guard, clear_startup_guard, load_settings, previous_run_unclean,
-    read_crash_log, save_settings,
+    read_breadcrumb, read_crash_log, save_settings,
 };
 
 pub mod gpu;
@@ -201,6 +201,17 @@ impl DynamicResolution {
         self.factor
     }
 
+    /// Paksa faktor awal (mode aman sesudah crash: mulai dari
+    /// resolusi terendah, naik sendiri hanya bila FPS terbukti
+    /// >= 59). Dijepit ke rentang dinamis yang sah.
+    pub fn set_factor(&mut self, factor: f32) {
+        if factor.is_finite() {
+            self.factor = factor.clamp(0.60, 1.0);
+        }
+        self.window_time = 0.0;
+        self.window_frames = 0;
+    }
+
     /// Skala render efektif = skala preset x faktor dinamis.
     pub fn effective_scale(&self, preset: GraphicsPreset) -> f32 {
         preset.render_scale() * self.factor
@@ -261,6 +272,13 @@ pub struct Settings {
     /// File lama tanpa field ini dianggap belum, jadi HP yang
     /// crash di Sedang otomatis turun ke preset aman GPU-nya.
     pub graphics_auto_applied: bool,
+    /// Mode aman agresif sesudah force close / GPU kelas bawah:
+    /// merge model satu per jeda panjang, tekstur tidak disentuh
+    /// saat merge, resolusi dinamis mulai dari faktor terendah.
+    /// Persisten agar crash-loop tidak mengulang beban yang sama;
+    /// pilihan preset manual pemain mematikannya.
+    #[serde(default)]
+    pub crash_safe_mode: bool,
 }
 
 impl Default for Settings {
@@ -274,6 +292,7 @@ impl Default for Settings {
             auto_downgrade: true,
             show_fps: true,
             graphics_auto_applied: false,
+            crash_safe_mode: false,
         }
     }
 }
@@ -281,8 +300,10 @@ impl Default for Settings {
 impl Settings {
     pub fn cycle_graphics(&mut self) {
         self.graphics = self.graphics.next();
-        // Pilihan manual pemain tidak boleh ditimpa auto-preset.
+        // Pilihan manual pemain tidak boleh ditimpa auto-preset,
+        // dan keluar dari mode aman agresif atas keputusannya.
         self.graphics_auto_applied = true;
+        self.crash_safe_mode = false;
     }
 
     pub fn bump_sensitivity(&mut self, delta: f32) {
@@ -635,6 +656,7 @@ pub fn persist_settings(settings: &Settings, dir: &DataDir) {
 pub fn apply_crash_safe_mode(settings: &mut Settings) {
     settings.graphics = GraphicsPreset::Low;
     settings.graphics_auto_applied = true;
+    settings.crash_safe_mode = true;
 }
 
 /// Detik sesi harus stabil sebelum penanda crash-loop dihapus.
@@ -702,6 +724,7 @@ fn startup_guard_system(
 fn load_settings_startup(
     mut settings: ResMut<Settings>,
     mut locale: ResMut<Locale>,
+    mut dynamic: ResMut<DynamicResolution>,
     dir: Res<DataDir>,
 ) {
     if let Some(loaded) = load_settings(&dir) {
@@ -712,6 +735,9 @@ fn load_settings_startup(
         // ulangi preset yang sama, masuk mode aman Rendah.
         apply_crash_safe_mode(&mut settings);
         persist_settings(&settings, &dir);
+        if let Some(crumb) = read_breadcrumb(&dir) {
+            warn!("tahap terakhir sebelum force close: {crumb}");
+        }
         match read_crash_log(&dir) {
             Some(log) => {
                 warn!("sesi sebelumnya force close, mode aman Rendah. Panic terakhir: {log}")
@@ -720,6 +746,11 @@ fn load_settings_startup(
                 "sesi sebelumnya berakhir tidak bersih (tanpa panic tercatat;                  kemungkinan OOM/driver dibunuh sistem), mode aman Rendah"
             ),
         }
+    }
+    if settings.crash_safe_mode {
+        // Mulai dari resolusi dinamis terendah; naik hanya bila
+        // FPS nyata terbukti tinggi (lihat DynamicResolution).
+        dynamic.set_factor(GraphicsPreset::Low.dynamic_min_factor());
     }
     arm_startup_guard(&dir);
     locale.set_lang(settings.lang);
@@ -742,6 +773,9 @@ fn apply_gpu_preset_once(
     let class = classify_gpu(&adapter.name);
     settings.graphics = class.recommended_preset();
     settings.graphics_auto_applied = true;
+    if settings.graphics == GraphicsPreset::Low {
+        settings.crash_safe_mode = true;
+    }
     persist_settings(&settings, &dir);
     info!(
         "GPU {} ({:?}, backend {:?}): preset awal {:?}",

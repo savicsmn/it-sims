@@ -524,6 +524,7 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<crate::live_network::LiveNetwork>()
             .init_resource::<merge::MergeStats>()
+            .init_resource::<merge::MergePacer>()
             .add_systems(
                 Startup,
                 setup_world.after(crate::devices::led::prepare_led_materials),

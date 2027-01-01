@@ -9,7 +9,8 @@ use bevy::prelude::*;
 
 use it_sims::settings::{GraphicsPreset, Settings};
 use it_sims::world::merge::{
-    MergePart, MergeStats, average_texture_color, merge_parts, merge_static_models,
+    MergePacer, MergePart, MergeStats, average_texture_color, merge_interval_secs, merge_parts,
+    merge_static_models,
 };
 
 #[test]
@@ -69,6 +70,7 @@ fn app_dengan_scene(preset: GraphicsPreset) -> (App, Entity) {
         ..default()
     });
     app.init_resource::<MergeStats>();
+    app.init_resource::<MergePacer>();
     app.add_systems(Update, merge_static_models);
 
     let (mesh_a, mesh_b, mat) = {
@@ -175,6 +177,29 @@ fn merge_dibatasi_per_frame() {
         app.world().resource::<MergeStats>().roots,
         it_sims::world::merge::MAX_MERGES_PER_FRAME
     );
+    // Frame berikutnya langsung: pacing waktu menahan merge
+    // berikutnya (anti puncak memori beruntun).
     app.update();
-    assert_eq!(app.world().resource::<MergeStats>().roots, 3);
+    assert_eq!(app.world().resource::<MergeStats>().roots, 1);
+}
+
+#[test]
+fn pacing_merge_mode_aman_lebih_lambat() {
+    assert!(merge_interval_secs(true) > merge_interval_secs(false));
+    let mut pacer = MergePacer::default();
+    assert!(pacer.try_acquire(0.016, true));
+    assert!(!pacer.try_acquire(0.016, true), "jeda mode aman menahan");
+    assert!(pacer.try_acquire(0.30, true), "sesudah jeda boleh lagi");
+}
+
+#[test]
+fn root_tersembunyi_ditunda_merge_sampai_terlihat() {
+    let (mut app, root) = app_dengan_scene(GraphicsPreset::Low);
+    app.world_mut().entity_mut(root).insert(Visibility::Hidden);
+    app.update();
+    assert_eq!(
+        app.world().resource::<MergeStats>().roots,
+        0,
+        "ruangan tersembunyi tidak digabung di awal"
+    );
 }

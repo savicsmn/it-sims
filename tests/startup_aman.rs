@@ -22,8 +22,8 @@ fn startup_android_vulkan_dan_limit_adapter() {
 }
 
 use it_sims::save::storage::{
-    DataDir, arm_startup_guard, clear_startup_guard, previous_run_unclean, read_crash_log,
-    write_crash_log,
+    DataDir, arm_startup_guard, clear_startup_guard, previous_run_unclean, read_breadcrumb,
+    read_crash_log, write_breadcrumb, write_crash_log,
 };
 use it_sims::settings::{GraphicsPreset, Settings, StartupGuard, apply_crash_safe_mode};
 use it_sims::states::{GameState, ShiftPhase};
@@ -50,6 +50,7 @@ fn penanda_crash_loop_memicu_mode_aman_rendah() {
     apply_crash_safe_mode(&mut settings);
     assert_eq!(settings.graphics, GraphicsPreset::Low);
     assert!(settings.graphics_auto_applied);
+    assert!(settings.crash_safe_mode, "mode aman agresif persisten");
     clear_startup_guard(&dir);
     assert!(!previous_run_unclean(&dir));
     let _ = std::fs::remove_dir_all(&dir.0);
@@ -76,5 +77,17 @@ fn log_panic_tersimpan_untuk_startup_berikutnya() {
     assert!(read_crash_log(&dir).is_none());
     write_crash_log(&dir.0, "panicked at src/world/merge.rs: contoh");
     assert!(read_crash_log(&dir).unwrap().contains("merge.rs"));
+    let _ = std::fs::remove_dir_all(&dir.0);
+}
+
+#[test]
+fn breadcrumb_mencatat_tahap_terakhir_sebelum_crash() {
+    let dir = dir_sementara("breadcrumb");
+    assert!(read_breadcrumb(&dir).is_none());
+    write_breadcrumb(
+        &dir.0,
+        "merge model models/rack.glb (31 primitive, akar ke-7)",
+    );
+    assert!(read_breadcrumb(&dir).unwrap().contains("akar ke-7"));
     let _ = std::fs::remove_dir_all(&dir.0);
 }
