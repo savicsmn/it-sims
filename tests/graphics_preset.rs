@@ -11,9 +11,9 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 use it_sims::settings::{
-    GraphicsPreset, PlayerRenderCamera, RoomLight, Settings, WorldPreview, WorldRenderTarget,
-    WorldUiCamera, apply_graphics_settings, apply_render_target, render_target_size,
-    scaled_render_size,
+    DynamicResolution, GraphicsPreset, PlayerRenderCamera, RoomLight, Settings, WorldPreview,
+    WorldRenderTarget, WorldUiCamera, apply_graphics_settings, apply_render_target,
+    render_target_size, scaled_render_size,
 };
 
 fn settings_app(preset: GraphicsPreset) -> App {
@@ -33,7 +33,7 @@ fn settings_app(preset: GraphicsPreset) -> App {
 #[test]
 fn render_scale_follows_spec() {
     assert_eq!(GraphicsPreset::Low.render_scale(), 0.75);
-    assert_eq!(GraphicsPreset::Medium.render_scale(), 1.0);
+    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.85);
     assert_eq!(GraphicsPreset::High.render_scale(), 1.0);
 }
 
@@ -57,7 +57,7 @@ fn render_target_size_uses_window_physical_size() {
     );
     assert_eq!(
         render_target_size(&window, GraphicsPreset::Medium),
-        (1080, 2400)
+        (918, 2040)
     );
     assert_eq!(
         render_target_size(&window, GraphicsPreset::High),
@@ -69,10 +69,10 @@ fn render_target_size_uses_window_physical_size() {
 fn preset_low_lights_and_shadows() {
     assert!(!GraphicsPreset::Low.shadows_enabled());
     assert_eq!(GraphicsPreset::Low.point_lights(), 1);
-    assert_eq!(GraphicsPreset::Medium.point_lights(), 3);
+    assert_eq!(GraphicsPreset::Medium.point_lights(), 2);
     assert_eq!(GraphicsPreset::High.point_lights(), 3);
     assert_eq!(GraphicsPreset::Low.shadow_cascades(), 1);
-    assert_eq!(GraphicsPreset::Medium.shadow_cascades(), 4);
+    assert_eq!(GraphicsPreset::Medium.shadow_cascades(), 2);
 }
 
 #[test]
@@ -108,12 +108,17 @@ fn apply_graphics_settings_updates_runtime_resources() {
             .unwrap()
             .shadow_maps_enabled
     );
-    for entity in &point_lights {
+    // Sedang: dua lampu plafon nyala, bias biru (indeks 2) mati.
+    for entity in &point_lights[..2] {
         assert_eq!(
             *app.world().get::<Visibility>(*entity).unwrap(),
             Visibility::Inherited
         );
     }
+    assert_eq!(
+        *app.world().get::<Visibility>(point_lights[2]).unwrap(),
+        Visibility::Hidden
+    );
 
     app.world_mut().resource_mut::<Settings>().graphics = GraphicsPreset::Low;
     app.update();
@@ -184,6 +189,7 @@ fn apply_render_target_switches_target_and_preview_size() {
         ..default()
     });
     app.insert_resource(WorldRenderTarget::default());
+    app.init_resource::<DynamicResolution>();
     let window = app
         .world_mut()
         .spawn((
@@ -265,8 +271,25 @@ fn apply_render_target_switches_target_and_preview_size() {
         assert_eq!((image.width(), image.height()), (600, 450));
     }
 
-    // Preset Sedang: kamera 3D langsung ke window, preview disembunyikan.
+    // Preset Sedang: render 0,85x ke texture, preview tetap tampil.
     app.world_mut().resource_mut::<Settings>().graphics = GraphicsPreset::Medium;
+    app.update();
+    {
+        let images = app.world().resource::<Assets<Image>>();
+        let image = images.get(&handle).unwrap();
+        assert_eq!((image.width(), image.height()), (680, 510));
+    }
+    assert!(matches!(
+        app.world().get::<RenderTarget>(camera).unwrap(),
+        RenderTarget::Image(_)
+    ));
+    assert_eq!(
+        app.world().get::<Node>(preview).unwrap().display,
+        Display::Flex
+    );
+
+    // Preset Tinggi: kamera 3D langsung ke window, preview disembunyikan.
+    app.world_mut().resource_mut::<Settings>().graphics = GraphicsPreset::High;
     app.update();
     assert!(matches!(
         app.world().get::<RenderTarget>(camera).unwrap(),

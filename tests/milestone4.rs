@@ -32,6 +32,26 @@ fn save(rank: &str, xp: u32) -> SaveData {
     }
 }
 
+/// Tandai modul syarat promosi jabatan ini tuntas (task + kuis),
+/// tanpa mengubah XP save.
+fn complete_required_modules(data: &mut SaveData) {
+    use it_sims::education::curriculum::required_modules_for_promotion;
+    for module in required_modules_for_promotion(&data.rank) {
+        for task in module_tasks(*module) {
+            if !data
+                .completed_curriculum_tasks
+                .iter()
+                .any(|id| id == task.id)
+            {
+                data.completed_curriculum_tasks.push(task.id.to_string());
+            }
+        }
+        if !data.completed_quizzes.contains(module) {
+            data.completed_quizzes.push(*module);
+        }
+    }
+}
+
 #[test]
 fn curriculum_has_10_modules_30_tasks_and_quiz() {
     assert_eq!(MODULES.len(), 10);
@@ -113,10 +133,12 @@ fn complete_one_full_module_with_quiz() {
     assert!(pass_quiz(&mut data, 1, &answers));
     assert!(module_completed(&data, 1));
 
-    // Pengulangan task: 20% XP, tanpa hukuman.
+    // Pengulangan task: latihan tanpa XP (anti farming), tanpa hukuman.
+    let xp_before = data.xp;
     let repeat = complete_task(&mut data, "m01t1").unwrap();
     assert!(!repeat.first_time);
-    assert_eq!(repeat.xp, 5);
+    assert_eq!(repeat.xp, 0);
+    assert_eq!(data.xp, xp_before);
     assert!(repeat.module_completed);
 }
 
@@ -190,7 +212,7 @@ fn sandbox_without_punishment_and_daily_xp_capped() {
 fn exam_pass_promotes_and_fail_punishes_with_cooldown() {
     // Syarat: XP kurang dan jabatan tertinggi ditolak.
     assert_eq!(
-        exam_eligible(&save("junior_noc", 2_999)),
+        exam_eligible(&save("junior_noc", 4_999)),
         Err(ExamError::NotEnoughXp)
     );
     assert_eq!(
@@ -200,11 +222,18 @@ fn exam_pass_promotes_and_fail_punishes_with_cooldown() {
     assert_eq!(next_rank("senior_noc"), Some("kepala_noc"));
     assert_eq!(next_rank("kepala_noc"), None);
 
-    // Lulus: 4 tantangan pool Engineer, tanpa panduan, nilai 100.
-    let mut data = save("junior_noc", 3_000);
+    // XP cukup tetapi kurikulum belum tuntas: ujian tetap terkunci.
+    assert_eq!(
+        exam_eligible(&save("junior_noc", 5_000)),
+        Err(ExamError::CurriculumIncomplete)
+    );
+
+    // Lulus: 6 tantangan pool Engineer, tanpa panduan, nilai 100.
+    let mut data = save("junior_noc", 5_000);
+    complete_required_modules(&mut data);
     let mut session = start_exam(&data, 42).unwrap();
     assert!(!session.guidance, "ujian tanpa panduan");
-    assert_eq!(session.challenges.len(), 4);
+    assert_eq!(session.challenges.len(), 6);
     assert_eq!(session.to_rank, "engineer_noc");
     for challenge in &session.challenges {
         let def = definition(&challenge.definition_id).unwrap();
@@ -225,19 +254,21 @@ fn exam_pass_promotes_and_fail_punishes_with_cooldown() {
     assert_eq!(data.exam_attempts, 1);
     assert_eq!(data.exam_cooldown_until_xp, 0);
 
-    // 3 dari 4 benar = 75, tetap lulus (>= 70).
-    let mut data = save("engineer_noc", 9_000);
+    // 4 dari 6 benar = 66, tetap lulus (>= 65).
+    let mut data = save("engineer_noc", 16_000);
+    complete_required_modules(&mut data);
     let mut session = start_exam(&data, 7).unwrap();
-    for i in 0..4 {
+    for i in 0..6 {
         let correct = session.current().unwrap().correct;
-        session.answer(if i == 0 { (correct + 1) % 3 } else { correct });
+        session.answer(if i < 2 { (correct + 1) % 3 } else { correct });
     }
-    assert_eq!(session.score(), 75);
+    assert_eq!(session.score(), 66);
     assert!(finish_exam(&mut data, &session).passed);
     assert_eq!(data.rank, "senior_noc");
 
-    // Gagal: reputasi -2, jabatan tetap, cooldown +300 XP.
-    let mut data = save("junior_noc", 3_000);
+    // Gagal: reputasi -2, jabatan tetap, cooldown +600 XP.
+    let mut data = save("junior_noc", 5_000);
+    complete_required_modules(&mut data);
     data.reputation = 70;
     let mut session = start_exam(&data, 99).unwrap();
     while let Some(challenge) = session.current().cloned() {
@@ -248,13 +279,14 @@ fn exam_pass_promotes_and_fail_punishes_with_cooldown() {
     assert!(!outcome.passed);
     assert_eq!(data.rank, "junior_noc");
     assert_eq!(data.reputation, 68);
-    assert_eq!(data.exam_cooldown_until_xp, 3_300);
+    assert_eq!(data.exam_cooldown_until_xp, 5_600);
     assert_eq!(exam_eligible(&data), Err(ExamError::Cooldown));
-    data.xp = 3_300;
+    data.xp = 5_600;
     assert_eq!(exam_eligible(&data), Ok(()));
 
     // Gagal ujian tidak pernah langsung memecat: lantai reputasi 1.
-    let mut data = save("senior_noc", 20_000);
+    let mut data = save("senior_noc", 38_000);
+    complete_required_modules(&mut data);
     data.reputation = 1;
     let mut session = start_exam(&data, 5).unwrap();
     assert_eq!(session.to_rank, "kepala_noc");
@@ -267,11 +299,7 @@ fn exam_pass_promotes_and_fail_punishes_with_cooldown() {
 
 #[test]
 fn senior_and_kepala_pools_open_by_rank() {
-    assert_eq!(
-        definitions().len(),
-        85,
-        "50 pool NOC M5 + 35 pool kantor M6"
-    );
+    assert_eq!(definitions().len(), 145, "80 pool NOC + 65 pool kantor");
     let senior_ids = [
         "backbone_failover",
         "routing_loop_major",
@@ -469,7 +497,7 @@ fn glossary_at_least_24_terms_and_searchable() {
 
 #[test]
 fn save_v3_migrates_to_v4_with_education_defaults() {
-    assert_eq!(SAVE_VERSION, 6);
+    assert_eq!(SAVE_VERSION, 7);
     let mut value = serde_json::to_value(SaveData::default()).unwrap();
     value["save_version"] = serde_json::json!(3);
     let obj = value.as_object_mut().unwrap();
@@ -485,7 +513,7 @@ fn save_v3_migrates_to_v4_with_education_defaults() {
         obj.remove(field);
     }
     let migrated = migrate_value(value).expect("save v3 harus termigrasi ke v4");
-    assert_eq!(migrated.save_version, 6);
+    assert_eq!(migrated.save_version, SAVE_VERSION);
     assert!(migrated.completed_curriculum_tasks.is_empty());
     assert!(migrated.completed_quizzes.is_empty());
     assert_eq!(migrated.sandbox_xp_day, 0);

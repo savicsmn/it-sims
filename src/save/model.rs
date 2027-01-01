@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::Lang;
 
 /// Versi format save saat ini. Wajib dinaikkan bila struktur berubah.
-pub const SAVE_VERSION: u32 = 6;
+pub const SAVE_VERSION: u32 = 7;
 
 /// Jumlah slot simpan minimal sesuai SPESIFIKASI-AI.md Bagian 14.
 pub const MAX_SLOTS: usize = 5;
@@ -122,6 +122,33 @@ pub struct SaveData {
     /// Penempatan bebas rack: "id:x:z:yaw_deg" di lantai ruang server.
     #[serde(default)]
     pub rack_placements: Vec<String>,
+    /// Statistik pelanggan hidup yang diperbaiki jarak jauh.
+    #[serde(default)]
+    pub live_customers_repaired: u32,
+    /// Statistik komplain pelanggan/endpoint yang pernah muncul.
+    #[serde(default)]
+    pub live_complaints: u32,
+    /// Statistik tower/AP yang dipulihkan dari dashboard.
+    #[serde(default)]
+    pub live_towers_restored: u32,
+    /// Statistik kejadian listrik padam yang ditangani.
+    #[serde(default)]
+    pub live_outages_handled: u32,
+    /// Statistik tiket karyawan kantor yang ditutup dari dashboard.
+    #[serde(default)]
+    pub office_tickets_resolved: u32,
+    /// Statistik rapat kantor yang dilindungi QoS.
+    #[serde(default)]
+    pub meetings_protected: u32,
+    /// Statistik rapat kantor yang sempat putus.
+    #[serde(default)]
+    pub meeting_drops: u32,
+    /// Statistik halaman printer kantor yang tercetak.
+    #[serde(default)]
+    pub pages_printed: u32,
+    /// Statistik insiden phishing/ransomware yang tertahan.
+    #[serde(default)]
+    pub security_contained: u32,
 }
 
 fn default_salary_permille() -> u32 {
@@ -173,6 +200,15 @@ impl Default for SaveData {
             budget_balance: 0,
             company_upgrades: Vec::new(),
             budget_spent: 0,
+            live_customers_repaired: 0,
+            live_complaints: 0,
+            live_towers_restored: 0,
+            live_outages_handled: 0,
+            office_tickets_resolved: 0,
+            meetings_protected: 0,
+            meeting_drops: 0,
+            pages_printed: 0,
+            security_contained: 0,
         }
     }
 }

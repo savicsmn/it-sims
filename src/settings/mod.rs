@@ -43,12 +43,15 @@ impl GraphicsPreset {
         }
     }
 
-    /// FXAA hanya Rendah (MSAA mati, render 0,75x). Sedang/Tinggi
-    /// memakai MSAA 4x: sample count 2 tidak didukung format
-    /// Rgba8UnormSrgb/Depth32Float di WebGPU dan banyak GPU Android
-    /// (terbukti error validasi render), jadi tidak dipakai.
+    /// FXAA di Rendah/Sedang (MSAA mati). MSAA 4x di resolusi native
+    /// adalah beban bandwidth terbesar di GPU kelas Mali-G52
+    /// (Oppo A58: 2400x1080 x 4 sample), jadi hanya Tinggi yang
+    /// memakainya; FXAA jauh lebih murah dan tetap menghaluskan tepi.
+    /// Sample count 2 tidak didukung format Rgba8UnormSrgb/
+    /// Depth32Float di WebGPU dan banyak GPU Android (terbukti error
+    /// validasi render), jadi tidak dipakai.
     pub const fn fxaa_enabled(self) -> bool {
-        matches!(self, Self::Low)
+        !matches!(self, Self::High)
     }
 
     pub const fn label_key(self) -> &'static str {
@@ -71,12 +74,11 @@ impl GraphicsPreset {
         !matches!(self, Self::Low)
     }
 
-    /// MSAA per preset: Rendah mati (+FXAA, render 0,75x),
-    /// Sedang/Tinggi 4x. Auto-turun menjaga HP kentang tetap ringan.
+    /// MSAA per preset: Rendah/Sedang mati (+FXAA), Tinggi 4x.
     pub const fn msaa(self) -> Msaa {
         match self {
-            Self::Low => Msaa::Off,
-            Self::Medium | Self::High => Msaa::Sample4,
+            Self::Low | Self::Medium => Msaa::Off,
+            Self::High => Msaa::Sample4,
         }
     }
 
@@ -84,16 +86,29 @@ impl GraphicsPreset {
     pub const fn anisotropy(self) -> u16 {
         match self {
             Self::Low => 4,
-            Self::Medium => 8,
-            Self::High => 16,
+            Self::Medium => 4,
+            Self::High => 8,
         }
     }
 
-    /// Skala resolusi render kamera 3D (Bagian 14: Rendah 0.75x, Sedang/Tinggi 1.0x).
+    /// Skala resolusi render kamera 3D: Rendah 0,75x, Sedang 0,85x
+    /// (target ~60 FPS di Helio G85/Mali-G52; UI tetap resolusi
+    /// penuh, hanya 3D yang diskalakan), Tinggi 1,0x. Di atasnya
+    /// resolusi dinamis boleh turun lagi saat FPS kurang.
     pub const fn render_scale(self) -> f32 {
         match self {
             Self::Low => 0.75,
-            Self::Medium | Self::High => 1.0,
+            Self::Medium => 0.85,
+            Self::High => 1.0,
+        }
+    }
+
+    /// Faktor resolusi dinamis terendah relatif skala preset.
+    pub const fn dynamic_min_factor(self) -> f32 {
+        match self {
+            Self::Low => 0.85,
+            Self::Medium => 0.75,
+            Self::High => 0.80,
         }
     }
 
@@ -101,7 +116,10 @@ impl GraphicsPreset {
     pub const fn point_lights(self) -> usize {
         match self {
             Self::Low => 1,
-            Self::Medium | Self::High => 3,
+            // Sedang: dua lampu plafon; bias biru dashboard hanya
+            // Tinggi (tiap PointLight menambah biaya per piksel).
+            Self::Medium => 2,
+            Self::High => 3,
         }
     }
 
@@ -109,8 +127,96 @@ impl GraphicsPreset {
     pub const fn shadow_cascades(self) -> usize {
         match self {
             Self::Low => 1,
-            Self::Medium | Self::High => 4,
+            // Ruangan kecil (~10 m): 2 cascade Sedang sudah rapat,
+            // 4 cascade menggandakan render shadow map tanpa guna.
+            Self::Medium => 2,
+            Self::High => 4,
         }
+    }
+}
+
+/// Konfigurasi cascade bayangan sesuai ukuran ruangan: jarak
+/// maksimum 20 m (bawaan Bevy 100 m membuang texel shadow map
+/// untuk area yang tidak pernah terlihat di ruangan ~10 m).
+pub fn cascade_config(preset: GraphicsPreset) -> CascadeShadowConfig {
+    bevy::light::CascadeShadowConfigBuilder {
+        num_cascades: preset.shadow_cascades(),
+        minimum_distance: 0.1,
+        maximum_distance: 20.0,
+        first_cascade_far_bound: 7.0,
+        ..default()
+    }
+    .build()
+}
+
+/// Resolusi dinamis: faktor skala render yang menyesuaikan FPS
+/// nyata selama shift berjalan. Turun bertahap 0,05 bila FPS
+/// rata-rata jendela < 50, naik lagi bila >= 59, dibatasi
+/// `dynamic_min_factor` preset. Tujuannya menjaga ~60 FPS di
+/// preset Sedang HP kelas Helio G85 tanpa menurunkan preset.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct DynamicResolution {
+    factor: f32,
+    window_time: f32,
+    window_frames: u32,
+}
+
+impl Default for DynamicResolution {
+    fn default() -> Self {
+        Self {
+            factor: 1.0,
+            window_time: 0.0,
+            window_frames: 0,
+        }
+    }
+}
+
+/// Panjang jendela ukur resolusi dinamis (detik).
+pub const DYNAMIC_WINDOW_SECS: f32 = 1.5;
+/// Di bawah FPS ini faktor diturunkan satu langkah.
+pub const DYNAMIC_DROP_FPS: f32 = 50.0;
+/// Di atas FPS ini faktor dinaikkan satu langkah.
+pub const DYNAMIC_RAISE_FPS: f32 = 59.0;
+/// Besar satu langkah faktor.
+pub const DYNAMIC_STEP: f32 = 0.05;
+
+impl DynamicResolution {
+    pub fn factor(&self) -> f32 {
+        self.factor
+    }
+
+    /// Skala render efektif = skala preset x faktor dinamis.
+    pub fn effective_scale(&self, preset: GraphicsPreset) -> f32 {
+        preset.render_scale() * self.factor
+    }
+
+    /// Beri satu frame; kembalikan true bila faktor berubah.
+    /// `active` false (menu/jeda) mereset jendela tanpa mengubah
+    /// faktor, karena kamera 3D tidak menggambar di sana.
+    pub fn observe(&mut self, delta_secs: f32, preset: GraphicsPreset, active: bool) -> bool {
+        if !active || !(0.0..=0.5).contains(&delta_secs) || delta_secs == 0.0 {
+            self.window_time = 0.0;
+            self.window_frames = 0;
+            return false;
+        }
+        self.window_time += delta_secs;
+        self.window_frames += 1;
+        if self.window_time < DYNAMIC_WINDOW_SECS {
+            return false;
+        }
+        let fps = self.window_frames as f32 / self.window_time;
+        self.window_time = 0.0;
+        self.window_frames = 0;
+        let min = preset.dynamic_min_factor();
+        let old = self.factor;
+        if fps < DYNAMIC_DROP_FPS {
+            self.factor = (self.factor - DYNAMIC_STEP).max(min);
+        } else if fps >= DYNAMIC_RAISE_FPS {
+            self.factor = (self.factor + DYNAMIC_STEP).min(1.0);
+        }
+        // Preset berganti ke yang batas bawahnya lebih tinggi.
+        self.factor = self.factor.max(min);
+        (self.factor - old).abs() > f32::EPSILON
     }
 }
 
@@ -215,8 +321,10 @@ pub fn render_target_size(window: &Window, preset: GraphicsPreset) -> (u32, u32)
 /// Saat skala < 1.0 (Rendah 0.75x), kamera 3D menggambar ke texture kecil dan
 /// node [`WorldPreview`] menampilkannya fullscreen. Saat skala 1.0, kamera 3D
 /// menggambar langsung ke window dan node preview disembunyikan.
+#[allow(clippy::too_many_arguments)]
 pub fn apply_render_target(
     settings: Res<Settings>,
+    dynamic: Res<DynamicResolution>,
     render_target: Res<WorldRenderTarget>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
@@ -230,10 +338,12 @@ pub fn apply_render_target(
     let Ok(mut target) = cameras.single_mut() else {
         return;
     };
-    let scaled = settings.graphics.render_scale() < 1.0;
+    let scale = dynamic.effective_scale(settings.graphics);
+    let scaled = scale < 1.0;
 
     if scaled && let Ok(window) = windows.single() {
-        let (width, height) = render_target_size(window, settings.graphics);
+        let (width, height) =
+            scaled_render_size(window.physical_width(), window.physical_height(), scale);
         let needs_resize = images
             .get(&handle)
             .is_some_and(|image| image.width() != width || image.height() != height);
@@ -334,13 +444,9 @@ pub fn apply_graphics_settings(
         if light.shadow_maps_enabled != enabled {
             light.shadow_maps_enabled = enabled;
         }
-        let cascades = settings.graphics.shadow_cascades();
-        if cascade.bounds.len() != cascades {
-            *cascade = bevy::light::CascadeShadowConfigBuilder {
-                num_cascades: cascades,
-                ..default()
-            }
-            .build();
+        let want = cascade_config(settings.graphics);
+        if cascade.bounds != want.bounds {
+            *cascade = want;
         }
     }
     let max_point_lights = settings.graphics.point_lights();
@@ -470,6 +576,19 @@ fn auto_downgrade_system(
     info!("auto-turun preset grafik ke {:?}", lower);
 }
 
+/// Sistem resolusi dinamis: hanya mengukur saat shift berjalan
+/// (kamera 3D aktif), faktor dipakai `apply_render_target`.
+fn dynamic_resolution_system(
+    time: Res<Time>,
+    settings: Res<Settings>,
+    state: Res<State<crate::states::GameState>>,
+    phase: Res<State<crate::states::ShiftPhase>>,
+    mut dynamic: ResMut<DynamicResolution>,
+) {
+    let active = crate::world::world_render_active(*state.get(), *phase.get());
+    dynamic.observe(time.delta_secs(), settings.graphics, active);
+}
+
 /// Simpan pengaturan global setiap berubah.
 pub fn persist_settings(settings: &Settings, dir: &DataDir) {
     if let Err(err) = save_settings(dir, settings) {
@@ -495,6 +614,7 @@ impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Settings>()
             .init_resource::<AutoDowngrade>()
+            .init_resource::<DynamicResolution>()
             .init_resource::<WorldRenderTarget>()
             .add_systems(Startup, load_settings_startup)
             .add_systems(
@@ -505,6 +625,7 @@ impl Plugin for SettingsPlugin {
                 Update,
                 apply_render_target.run_if(resource_exists::<Assets<Image>>),
             )
-            .add_systems(Update, auto_downgrade_system);
+            .add_systems(Update, auto_downgrade_system)
+            .add_systems(Update, dynamic_resolution_system);
     }
 }

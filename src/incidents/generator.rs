@@ -682,3 +682,75 @@ pub fn simulate_shifts(
     }
     out
 }
+
+/// Ringkasan satu shift dalam simulasi karier penuh lintas jabatan.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CareerSimShift {
+    pub day: u32,
+    /// Jabatan saat shift ini dimainkan.
+    pub rank: String,
+    pub night: bool,
+    pub tasks: u32,
+    pub xp_gained: u32,
+    pub total_xp: u32,
+}
+
+/// Simulasi karier sempurna hanya dari shift (tanpa XP kurikulum,
+/// sandbox, bonus alat, atau kegagalan SLA): semua task selesai,
+/// riwayat pengulangan terbawa antarjabatan, dan promosi dianggap
+/// terjadi di akhir shift saat ambang XP tercapai (ujian + kurikulum
+/// dianggap lulus). Dipakai mengukur berapa shift sampai tiap promosi
+/// agar progresi tidak cepat tamat tetapi juga tidak grind membosankan.
+pub fn simulate_career(
+    slot: usize,
+    company: &str,
+    start_rank: &str,
+    max_shifts: u32,
+) -> Vec<CareerSimShift> {
+    let mut history: Vec<TaskHistoryEntry> = Vec::new();
+    let mut total_xp = 0u32;
+    let mut rank = start_rank.to_string();
+    let mut out = Vec::with_capacity(max_shifts as usize);
+    for day in 1..=max_shifts {
+        let plan = generate_plan(slot, day, company, &rank, &history);
+        let mut xp_gained = 0u32;
+        for task in &plan.tasks {
+            let def = task.definition();
+            let repeats = history
+                .iter()
+                .filter(|h| {
+                    h.definition_id == def.id && day.saturating_sub(h.day) <= 7 && h.resolved
+                })
+                .count() as u32;
+            let first_time = !history
+                .iter()
+                .any(|h| h.definition_id == def.id && h.resolved);
+            let mut xp = crate::career::xp::task_xp(def.base_xp, repeats, first_time);
+            if plan.night {
+                xp = (xp as f32 * crate::career::salary::NIGHT_XP_MULTIPLIER).round() as u32;
+            }
+            xp_gained += xp;
+            history.push(TaskHistoryEntry {
+                definition_id: def.id.clone(),
+                day,
+                resolved: true,
+            });
+        }
+        total_xp += xp_gained;
+        out.push(CareerSimShift {
+            day,
+            rank: rank.clone(),
+            night: plan.night,
+            tasks: plan.total(),
+            xp_gained,
+            total_xp,
+        });
+        if let Some(threshold) = crate::career::xp::next_promotion_xp(&rank)
+            && total_xp >= threshold
+            && let Some(next) = crate::career::promotion::next_rank(&rank)
+        {
+            rank = next.to_string();
+        }
+    }
+    out
+}

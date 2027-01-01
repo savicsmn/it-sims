@@ -66,6 +66,45 @@ fn sync_room_visibility(
     }
 }
 
+/// Tampilkan hanya panel lantai aktif perusahaan kantor. Berjalan
+/// hanya saat perusahaan/lantai berubah, bukan membangun UI/geometri
+/// baru per frame.
+fn sync_office_floor_markers(
+    active: Res<crate::save::ActiveGame>,
+    live: Res<crate::live_network::LiveNetwork>,
+    mut cache: Local<Option<(String, u8, bool)>>,
+    mut markers: Query<(&office_room::OfficeFloorMarker, &mut Visibility)>,
+) {
+    let office = active.data.path == crate::save::model::CareerPath::OfficeIt;
+    let key = (
+        active.data.company.clone(),
+        live.office_state.current_floor,
+        office,
+    );
+    if cache.as_ref() == Some(&key) {
+        return;
+    }
+    *cache = Some(key);
+    let floors = if office {
+        crate::career::company::company_by_id(&active.data.company)
+            .map(|company| company.towers as u8)
+            .unwrap_or(1)
+    } else {
+        0
+    };
+    for (marker, mut visibility) in &mut markers {
+        let want =
+            if office && marker.0 <= floors && marker.0 == live.office_state.current_floor.max(1) {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
+}
+
 /// Zona pemain untuk occlusion antar ruangan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlayerZone {
@@ -384,7 +423,7 @@ fn setup_world(
 
     // Texture target kamera 3D: ukuran fisik window x skala render preset.
     // Preset Rendah 0.75x (Bagian 14) benar-benar memperkecil resolusi 3D;
-    // preset Sedang/Tinggi 1.0x.
+    // preset Sedang 0,85x, Tinggi 1,0x.
     let (target_w, target_h) = scaled_render_size(1280, 720, settings.graphics.render_scale());
     let target_image =
         Image::new_target_texture(target_w, target_h, TextureFormat::Rgba8UnormSrgb, None);
@@ -427,6 +466,12 @@ fn setup_world(
     let camera = commands
         .spawn((
             Camera3d::default(),
+            // Ruangan hanya ~10 m; far 30 m (bawaan 1000 m)
+            // memperketat frustum culling dan presisi depth.
+            Projection::Perspective(PerspectiveProjection {
+                far: 30.0,
+                ..default()
+            }),
             Camera {
                 order: 0,
                 ..default()
@@ -476,19 +521,21 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Startup,
-            setup_world.after(crate::devices::led::prepare_led_materials),
-        )
-        .add_systems(
-            Update,
-            (
-                sync_world_camera_active,
-                sync_room_visibility,
-                company_visual::sync_company_visuals,
-                sync_room_occlusion,
-                racks::sync_rack_layout,
-            ),
-        );
+        app.init_resource::<crate::live_network::LiveNetwork>()
+            .add_systems(
+                Startup,
+                setup_world.after(crate::devices::led::prepare_led_materials),
+            )
+            .add_systems(
+                Update,
+                (
+                    sync_world_camera_active,
+                    sync_room_visibility,
+                    sync_office_floor_markers,
+                    company_visual::sync_company_visuals,
+                    sync_room_occlusion,
+                    racks::sync_rack_layout,
+                ),
+            );
     }
 }

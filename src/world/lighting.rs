@@ -1,11 +1,10 @@
 //! Pencahayaan ruangan NOC: ambient lembut, satu directional (jendela),
 //! dua lampu plafon tanpa bayangan, dan bias biru dari layar dashboard.
 
-use bevy::light::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
 
 use super::GameplayEntity;
-use crate::settings::{RoomLight, Settings};
+use crate::settings::{RoomLight, Settings, cascade_config};
 
 pub fn spawn_lighting(commands: &mut Commands, settings: &Settings) {
     let preset = settings.graphics;
@@ -23,11 +22,7 @@ pub fn spawn_lighting(commands: &mut Commands, settings: &Settings) {
             shadow_maps_enabled: preset.shadows_enabled(),
             ..default()
         },
-        CascadeShadowConfigBuilder {
-            num_cascades: preset.shadow_cascades(),
-            ..default()
-        }
-        .build(),
+        cascade_config(preset),
         Transform::from_xyz(4.0, 4.5, 2.5).looking_at(Vec3::new(0.0, 1.0, -1.5), Vec3::Y),
         GameplayEntity,
     ));

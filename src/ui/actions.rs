@@ -52,6 +52,12 @@ pub enum UiAction {
     FiredMenu,
     // HUD & overlay
     OpenMap,
+    LiveRepairCustomer,
+    LiveRepairTower,
+    LivePowerAction,
+    LiveOfficeAction,
+    LiveSecurityAction,
+    LiveOfficeFloor,
     OpenTerminal,
     CloseOverlay,
     Interact,

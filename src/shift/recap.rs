@@ -2,7 +2,7 @@
 
 use bevy::prelude::Resource;
 
-use crate::career::{company, promotion};
+use crate::career::company;
 use crate::save::model::SaveData;
 
 /// Ringkasan satu shift yang baru selesai untuk layar rekap.
@@ -19,6 +19,19 @@ pub struct LastRecap {
     pub promotion_ready: bool,
     /// Anggaran upgrade yang diberikan shift ini (Kepala NOC, M5).
     pub budget_granted: u32,
+    /// Pelanggan hidup diperbaiki jarak jauh shift ini.
+    pub live_customers_repaired: u32,
+    /// Komplain pelanggan/endpoint yang muncul shift ini.
+    pub live_complaints: u32,
+    /// Tower/AP dipulihkan shift ini.
+    pub live_towers_restored: u32,
+    /// Delta reputasi dari simulasi live (bagian dari rep_delta total).
+    pub live_rep_delta: i32,
+    pub office_tickets_resolved: u32,
+    pub meetings_protected: u32,
+    pub meeting_drops: u32,
+    pub pages_printed: u32,
+    pub security_contained: u32,
 }
 
 impl LastRecap {
@@ -79,7 +92,16 @@ pub fn finish_shift_for(
         xp: xp_gained,
         salary,
         rep_delta,
-        promotion_ready: promotion::xp_ready_for_exam(&data.rank, data.xp),
+        promotion_ready: crate::education::exam::exam_eligible(data).is_ok(),
         budget_granted,
+        live_customers_repaired: 0,
+        live_complaints: 0,
+        live_towers_restored: 0,
+        live_rep_delta: 0,
+        office_tickets_resolved: 0,
+        meetings_protected: 0,
+        meeting_drops: 0,
+        pages_printed: 0,
+        security_contained: 0,
     }
 }

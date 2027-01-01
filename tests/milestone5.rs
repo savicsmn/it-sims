@@ -373,10 +373,12 @@ fn kepala_budget_grant_spend_and_effects() {
         "UPS meniadakan tekanan SLA"
     );
 
-    // Level maksimum dibatasi.
+    // Harga naik per level dan level maksimum 5 dibatasi.
     kepala.budget_balance = 100_000_000;
-    assert!(spend_budget(&mut kepala, "sfp_stock").is_ok());
-    assert!(spend_budget(&mut kepala, "sfp_stock").is_ok());
+    assert_eq!(spend_budget(&mut kepala, "sfp_stock"), Ok(2_000_000));
+    assert_eq!(spend_budget(&mut kepala, "sfp_stock"), Ok(3_000_000));
+    assert_eq!(spend_budget(&mut kepala, "sfp_stock"), Ok(4_000_000));
+    assert_eq!(spend_budget(&mut kepala, "sfp_stock"), Ok(5_000_000));
     assert_eq!(
         spend_budget(&mut kepala, "sfp_stock"),
         Err(BudgetError::MaxLevel)
@@ -391,7 +393,7 @@ fn kepala_budget_grant_spend_and_effects() {
 
 #[test]
 fn save_v4_migrates_to_v5_with_company_defaults() {
-    assert_eq!(SAVE_VERSION, 6);
+    assert_eq!(SAVE_VERSION, 7);
     let mut value = serde_json::to_value(SaveData::default()).unwrap();
     value["save_version"] = serde_json::json!(4);
     let obj = value.as_object_mut().unwrap();
@@ -407,7 +409,7 @@ fn save_v4_migrates_to_v5_with_company_defaults() {
         obj.remove(field);
     }
     let migrated = migrate_value(value).expect("save v4 harus termigrasi ke v5");
-    assert_eq!(migrated.save_version, 6);
+    assert_eq!(migrated.save_version, SAVE_VERSION);
     assert_eq!(migrated.salary_permille, 1000);
     assert!(migrated.competitor_company.is_empty());
     assert_eq!(migrated.company_transfers, 0);

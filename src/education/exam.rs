@@ -1,23 +1,26 @@
 //! Ujian promosi tanpa panduan/mentor (PRD Bagian 9/12).
 //!
-//! Syarat: XP mencapai ambang jabatan berikutnya (3.000 / 9.000 /
-//! 20.000). Ujian berisi 4 tantangan campuran dari pool insiden jabatan
-//! berikutnya; pemain memilih tindakan yang benar dari 3 pilihan tanpa
-//! petunjuk (`guidance` selalu false). Lulus nilai >= 70 menaikkan
-//! jabatan. Gagal: jabatan tetap, reputasi -2 (lantai 1, ujian tidak
-//! pernah langsung memecat), boleh ujian lagi setelah +300 XP.
+//! Syarat: XP mencapai ambang jabatan berikutnya (5.000 / 16.000 /
+//! 38.000) dan modul kurikulum jabatan saat ini tuntas (Junior modul
+//! 1-2, Engineer 3-7, Senior 8-10). Ujian berisi 6 tantangan campuran
+//! dari pool insiden jabatan berikutnya; pemain memilih tindakan yang
+//! benar dari 3 pilihan tanpa petunjuk (`guidance` selalu false).
+//! Lulus nilai >= 65 (minimal 4 dari 6 benar) menaikkan jabatan.
+//! Gagal: jabatan tetap, reputasi -2 (lantai 1, ujian tidak pernah
+//! langsung memecat), boleh ujian lagi setelah +600 XP.
 
+use super::curriculum::promotion_curriculum_complete;
 use crate::career::promotion::next_rank;
 use crate::career::xp::next_promotion_xp;
 use crate::incidents::definitions::{TaskAction, definitions};
 use crate::save::model::SaveData;
 
-/// Jumlah tantangan dalam satu ujian promosi (PRD: 3-5 insiden campuran).
-pub const EXAM_CHALLENGES: usize = 4;
-/// Nilai minimal lulus ujian promosi.
-pub const EXAM_PASS_SCORE: u32 = 70;
+/// Jumlah tantangan dalam satu ujian promosi (6 insiden campuran).
+pub const EXAM_CHALLENGES: usize = 6;
+/// Nilai minimal lulus ujian promosi (4 dari 6 benar = 66).
+pub const EXAM_PASS_SCORE: u32 = 65;
 /// Tambahan XP yang wajib dikumpulkan sebelum ujian ulang setelah gagal.
-pub const EXAM_COOLDOWN_XP: u32 = 300;
+pub const EXAM_COOLDOWN_XP: u32 = 600;
 /// Pengurangan reputasi bila gagal ujian.
 pub const EXAM_FAIL_REPUTATION: i32 = 2;
 
@@ -49,6 +52,7 @@ pub struct ExamSession {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExamError {
     NotEnoughXp,
+    CurriculumIncomplete,
     Cooldown,
     TopRank,
 }
@@ -72,6 +76,9 @@ pub fn exam_eligible(data: &SaveData) -> Result<(), ExamError> {
     let threshold = next_promotion_xp(&data.rank).ok_or(ExamError::TopRank)?;
     if data.xp < threshold {
         return Err(ExamError::NotEnoughXp);
+    }
+    if !promotion_curriculum_complete(data) {
+        return Err(ExamError::CurriculumIncomplete);
     }
     Ok(())
 }
@@ -98,7 +105,7 @@ fn shuffle<T>(items: &mut [T], state: &mut u64) {
     }
 }
 
-/// Mulai ujian: 4 tantangan dari pool insiden jabatan berikutnya
+/// Mulai ujian: 6 tantangan dari pool insiden jabatan berikutnya
 /// (bukan task rutin), pilihan tindakan diacak deterministik dari seed.
 pub fn start_exam(data: &SaveData, seed: u64) -> Result<ExamSession, ExamError> {
     exam_eligible(data)?;
@@ -186,8 +193,8 @@ impl ExamSession {
 }
 
 /// Terapkan hasil ujian ke save (panggil sekali saat sesi selesai).
-/// Lulus >= 70: jabatan naik dan cooldown dibersihkan. Gagal: reputasi
-/// -2 dengan lantai 1 dan cooldown sampai XP saat ini + 300.
+/// Lulus >= 65: jabatan naik dan cooldown dibersihkan. Gagal: reputasi
+/// -2 dengan lantai 1 dan cooldown sampai XP saat ini + 600.
 pub fn finish_exam(data: &mut SaveData, session: &ExamSession) -> ExamOutcome {
     let score = session.score();
     let passed = score >= EXAM_PASS_SCORE;

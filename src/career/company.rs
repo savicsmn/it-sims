@@ -28,8 +28,10 @@ pub const DEFAULT_COMPANY: &str = "local_isp";
 
 /// Jumlah skenario wawancara pindah perusahaan (PRD Bagian 9).
 pub const INTERVIEW_SCENARIOS: usize = 3;
-/// Level maksimum tiap jenis upgrade anggaran perusahaan.
-pub const BUDGET_UPGRADE_MAX_LEVEL: usize = 3;
+/// Level maksimum tiap jenis upgrade anggaran perusahaan. Lima level
+/// dengan harga naik per level membuat anggaran Kepala tetap punya
+/// tujuan belanja jauh sesudah promosi terakhir.
+pub const BUDGET_UPGRADE_MAX_LEVEL: usize = 5;
 
 /// Satu perusahaan fiktif: skala, topologi, merek dominan, gaji, anggaran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -455,6 +457,18 @@ pub fn budget_upgrade_level(data: &SaveData, id: &str) -> usize {
     data.company_upgrades.iter().filter(|u| *u == id).count()
 }
 
+/// Harga level berikutnya: harga dasar x (level saat ini + 1), jadi
+/// level 1..=5 berharga 1x, 2x, 3x, 4x, 5x harga dasar. `None` bila
+/// upgrade tidak dikenal atau sudah level maksimum.
+pub fn budget_upgrade_price(data: &SaveData, id: &str) -> Option<u32> {
+    let upgrade = budget_upgrade_by_id(id)?;
+    let level = budget_upgrade_level(data, id);
+    if level >= BUDGET_UPGRADE_MAX_LEVEL {
+        return None;
+    }
+    Some(upgrade.price.saturating_mul(level as u32 + 1))
+}
+
 /// Alasan belanja anggaran ditolak.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetError {
@@ -482,17 +496,17 @@ pub fn spend_budget(data: &mut SaveData, upgrade_id: &str) -> Result<u32, Budget
     if !matches!(data.rank.as_str(), "kepala_noc" | "kepala_office") {
         return Err(BudgetError::NotKepala);
     }
-    let upgrade = budget_upgrade_by_id(upgrade_id).ok_or(BudgetError::UnknownUpgrade)?;
-    if budget_upgrade_level(data, upgrade_id) >= BUDGET_UPGRADE_MAX_LEVEL {
-        return Err(BudgetError::MaxLevel);
+    if budget_upgrade_by_id(upgrade_id).is_none() {
+        return Err(BudgetError::UnknownUpgrade);
     }
-    if data.budget_balance < upgrade.price {
+    let price = budget_upgrade_price(data, upgrade_id).ok_or(BudgetError::MaxLevel)?;
+    if data.budget_balance < price {
         return Err(BudgetError::NotEnoughBudget);
     }
-    data.budget_balance -= upgrade.price;
-    data.budget_spent = data.budget_spent.saturating_add(upgrade.price);
+    data.budget_balance -= price;
+    data.budget_spent = data.budget_spent.saturating_add(price);
     data.company_upgrades.push(upgrade_id.to_string());
-    Ok(upgrade.price)
+    Ok(price)
 }
 
 // ---------------------------------------------------------------------------

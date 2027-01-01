@@ -6,11 +6,18 @@ use crate::config_ui::map::{build_map_snapshot, link_color, spawn_map_nodes_row}
 use crate::devices::led::NetworkStatus;
 use crate::i18n::Locale;
 use crate::incidents::{ActiveIncident, IncidentStatus};
+use crate::live_network::LiveNetwork;
 use crate::network::model::{NetworkState, RouterConfig};
 use crate::network::simulate::simulate_client;
 use crate::network::validate::validate_network;
 use crate::ui::actions::UiAction;
 use crate::ui::theme::{self, ModalUi};
+
+/// Teks panel pelanggan/tower/cuaca/listrik hidup. Isinya diperbarui
+/// di tempat sekali per detik oleh `refresh_live_dashboard`, dashboard
+/// tidak dibangun ulang tiap frame/detik agar klik tidak tertelan.
+#[derive(Component)]
+pub struct LiveDashboardText;
 
 /// Bangun overlay peta & dashboard hidup. Dipanggil saat overlay berpindah ke Map.
 pub fn spawn_dashboard_ui(
@@ -20,6 +27,7 @@ pub fn spawn_dashboard_ui(
     incident: &ActiveIncident,
     status: &NetworkStatus,
     network: &NetworkState,
+    live: &LiveNetwork,
 ) -> Entity {
     let sim = simulate_client(router);
     let healthy = *status == NetworkStatus::Healthy && sim.web_ok;
@@ -108,6 +116,90 @@ pub fn spawn_dashboard_ui(
 
                 // Peta node jaringan berstatus.
                 spawn_map_nodes_row(panel, &snapshot);
+
+                // Pelanggan/tower/cuaca/listrik hidup + perbaikan jarak
+                // jauh. Teks diperbarui in-place saat revisi live berubah.
+                panel
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(6),
+                            padding: UiRect::all(px(8)),
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(theme::RADIUS)),
+                            ..default()
+                        },
+                        BackgroundColor(theme::PANEL_LIGHT),
+                        BorderColor::all(theme::BUTTON_BORDER),
+                    ))
+                    .with_children(|live_panel| {
+                        live_panel.spawn((
+                            Text::new(locale.t(if live.office {
+                                "live.dashboard_title_office"
+                            } else {
+                                "live.dashboard_title"
+                            })),
+                            theme::font(14.0),
+                            TextColor(theme::ACCENT),
+                        ));
+                        live_panel.spawn((
+                            Text::new(live.dashboard_text(locale)),
+                            LiveDashboardText,
+                            theme::font(12.0),
+                            TextColor(theme::TEXT),
+                        ));
+                        live_panel
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: px(6),
+                                row_gap: px(6),
+                                ..default()
+                            })
+                            .with_children(|buttons| {
+                                buttons.spawn(theme::button_i18n(
+                                    UiAction::LiveRepairCustomer,
+                                    if live.office {
+                                        "live.repair_customer_office"
+                                    } else {
+                                        "live.repair_customer"
+                                    },
+                                    300.0,
+                                ));
+                                buttons.spawn(theme::button_i18n(
+                                    UiAction::LiveRepairTower,
+                                    if live.office {
+                                        "live.repair_tower_office"
+                                    } else {
+                                        "live.repair_tower"
+                                    },
+                                    300.0,
+                                ));
+                                buttons.spawn(theme::button_i18n(
+                                    UiAction::LivePowerAction,
+                                    "live.power_action",
+                                    300.0,
+                                ));
+                                if live.office {
+                                    buttons.spawn(theme::button_i18n(
+                                        UiAction::LiveOfficeAction,
+                                        "live.office_action",
+                                        300.0,
+                                    ));
+                                    buttons.spawn(theme::button_i18n(
+                                        UiAction::LiveSecurityAction,
+                                        "live.security_action",
+                                        300.0,
+                                    ));
+                                    buttons.spawn(theme::button_i18n(
+                                        UiAction::LiveOfficeFloor,
+                                        "live.office_floor",
+                                        300.0,
+                                    ));
+                                }
+                            });
+                    });
 
                 // Baris bawah: kolom trafik + kolom info/alert/log.
                 panel
@@ -248,4 +340,28 @@ pub fn spawn_dashboard_ui(
             });
     });
     root
+}
+
+/// Perbarui teks panel live dashboard hanya saat revisi simulasi atau
+/// bahasa berubah (simulasi sendiri tick sekali per detik).
+pub fn refresh_live_dashboard(
+    locale: Res<Locale>,
+    live: Res<LiveNetwork>,
+    mut cache: Local<Option<(u64, &'static str)>>,
+    mut texts: Query<&mut Text, With<LiveDashboardText>>,
+) {
+    let key = (live.revision, locale.lang.code());
+    if *cache == Some(key) {
+        return;
+    }
+    *cache = Some(key);
+    if texts.is_empty() {
+        return;
+    }
+    let value = live.dashboard_text(&locale);
+    for mut text in &mut texts {
+        if text.as_str() != value {
+            **text = value.clone();
+        }
+    }
 }

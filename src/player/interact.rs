@@ -24,6 +24,7 @@ pub enum DeviceTarget {
     Genset,
     OfficePc,
     OfficePrinter,
+    OfficeStairs,
 }
 
 impl DeviceTarget {
@@ -40,6 +41,7 @@ impl DeviceTarget {
             Self::Genset => "hud.prompt.genset",
             Self::OfficePc => "hud.prompt.pc",
             Self::OfficePrinter => "hud.prompt.printer",
+            Self::OfficeStairs => "hud.prompt.stairs",
         }
     }
 
@@ -47,7 +49,7 @@ impl DeviceTarget {
     /// None untuk router (membuka form config).
     pub fn minigame(self) -> Option<u8> {
         match self {
-            Self::Monitor | Self::Router => None,
+            Self::Monitor | Self::Router | Self::OfficeStairs => None,
             Self::Olt | Self::PatchPanel => Some(0), // fiber
             Self::Switch | Self::RackServer => Some(1), // SFP
             Self::OfficePc | Self::OfficePrinter => Some(2), // kabel LAN
@@ -70,12 +72,15 @@ pub const NOC_TARGETS: [(DeviceTarget, Vec3); 8] = [
 ];
 
 /// Posisi perangkat interaktif mode kantor.
-pub const OFFICE_TARGETS: [(DeviceTarget, Vec3); 4] = [
+pub const OFFICE_TARGETS: [(DeviceTarget, Vec3); 5] = [
     // Monitor meja IT kantor (laptop config di samping router).
     (DeviceTarget::Monitor, Vec3::new(1.55, 1.00, -2.10)),
     (DeviceTarget::Router, ROUTER_CENTER),
     (DeviceTarget::OfficePc, Vec3::new(-2.60, 1.00, -1.10)),
     (DeviceTarget::OfficePrinter, Vec3::new(3.90, 1.00, 0.90)),
+    // Tangga/lift antarlantai; lantai lain disimulasikan data dan
+    // ruangan ini mewakili lantai aktif agar tidak render bertumpuk.
+    (DeviceTarget::OfficeStairs, Vec3::new(-4.20, 1.00, 2.55)),
 ];
 
 /// Jarak maksimal interaksi perangkat (meter, horizontal).

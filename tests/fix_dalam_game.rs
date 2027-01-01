@@ -136,11 +136,11 @@ fn external_asset_credits_not_in_about() {
 fn render_halus_msaa_anisotropic() {
     use it_sims::settings::GraphicsPreset;
     assert_eq!(GraphicsPreset::Low.msaa(), Msaa::Off);
-    assert_eq!(GraphicsPreset::Medium.msaa(), Msaa::Sample4);
+    assert_eq!(GraphicsPreset::Medium.msaa(), Msaa::Off);
     assert_eq!(GraphicsPreset::High.msaa(), Msaa::Sample4);
-    assert_eq!(GraphicsPreset::Medium.anisotropy(), 8);
+    assert_eq!(GraphicsPreset::Medium.anisotropy(), 4);
     let lib = std::fs::read_to_string("src/lib.rs").unwrap();
-    assert!(lib.contains("anisotropy_clamp: 8"));
+    assert!(lib.contains("anisotropy_clamp: 4"));
 }
 
 #[test]

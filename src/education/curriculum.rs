@@ -990,8 +990,30 @@ pub enum CompleteError {
     Locked,
 }
 
-/// Selesaikan task: XP penuh pertama kali, pengulangan 20% XP dasar
-/// (latihan tanpa hukuman karier). XP langsung ditambahkan ke save.
+/// Modul yang wajib tuntas (3 task + kuis) sebelum ujian promosi dari
+/// jabatan ini: Junior modul 1-2, Engineer modul 3-7, Senior modul
+/// 8-10. Kepala tidak punya ujian lagi. Syarat ini membuat promosi
+/// menuntut belajar bertahap, bukan hanya mengumpulkan XP shift.
+pub fn required_modules_for_promotion(rank: &str) -> &'static [u8] {
+    match rank_level(rank) {
+        0 => &[1, 2],
+        1 => &[3, 4, 5, 6, 7],
+        2 => &[8, 9, 10],
+        _ => &[],
+    }
+}
+
+/// True bila semua modul syarat promosi jabatan saat ini sudah tuntas.
+pub fn promotion_curriculum_complete(data: &SaveData) -> bool {
+    required_modules_for_promotion(&data.rank)
+        .iter()
+        .all(|module| module_completed(data, *module))
+}
+
+/// Selesaikan task: XP penuh hanya pertama kali. Pengulangan adalah
+/// latihan tanpa XP dan tanpa hukuman, agar XP tidak bisa di-farming
+/// dengan mengklik task yang sama berulang-ulang. XP pertama langsung
+/// ditambahkan ke save.
 pub fn complete_task(data: &mut SaveData, task_id: &str) -> Result<TaskCompletion, CompleteError> {
     let def = task(task_id).ok_or(CompleteError::UnknownTask)?;
     if rank_level(&data.rank) < rank_level(def.min_rank) {
@@ -1001,11 +1023,7 @@ pub fn complete_task(data: &mut SaveData, task_id: &str) -> Result<TaskCompletio
         .completed_curriculum_tasks
         .iter()
         .any(|id| id == def.id);
-    let xp = if first_time {
-        def.xp
-    } else {
-        (def.xp * 20 / 100).max(1)
-    };
+    let xp = if first_time { def.xp } else { 0 };
     if first_time {
         data.completed_curriculum_tasks.push(def.id.to_string());
     }

@@ -183,6 +183,18 @@ fn spawn_briefing(commands: &mut Commands, locale: &Locale, active: &ActiveGame)
                     TextColor(theme::ACCENT),
                 ));
                 panel.spawn((
+                    Text::new(locale.t(match plan.event_key {
+                        "event.weather" => "briefing.live_forecast_storm",
+                        "event.power" => "briefing.live_forecast_power",
+                        _ if plan.weather_key == "weather.storm" => "briefing.live_forecast_storm",
+                        _ if plan.weather_key == "weather.rain" => "briefing.live_forecast_rain",
+                        _ if plan.weather_key == "weather.hot" => "briefing.live_forecast_hot",
+                        _ => "briefing.live_forecast_clear",
+                    })),
+                    theme::font(13.0),
+                    TextColor(theme::TEXT_DIM),
+                ));
+                panel.spawn((
                     Text::new(""),
                     I18nText::new(if data.path == crate::save::model::CareerPath::OfficeIt {
                         "briefing.incident_pending_office"
@@ -327,6 +339,40 @@ fn spawn_recap(commands: &mut Commands, locale: &Locale, recap: &LastRecap, acti
     } else {
         lines.to_vec()
     };
+    let mut lines = lines;
+    lines.push(locale.t_params(
+        "recap.live",
+        &[
+            ("repaired", recap.live_customers_repaired.to_string()),
+            ("complaints", recap.live_complaints.to_string()),
+            ("towers", recap.live_towers_restored.to_string()),
+            (
+                "rep",
+                if recap.live_rep_delta > 0 {
+                    format!("+{}", recap.live_rep_delta)
+                } else {
+                    recap.live_rep_delta.to_string()
+                },
+            ),
+        ],
+    ));
+    if recap.office_tickets_resolved > 0
+        || recap.meetings_protected > 0
+        || recap.meeting_drops > 0
+        || recap.pages_printed > 0
+        || recap.security_contained > 0
+    {
+        lines.push(locale.t_params(
+            "recap.office_live",
+            &[
+                ("tickets", recap.office_tickets_resolved.to_string()),
+                ("meetings", recap.meetings_protected.to_string()),
+                ("drops", recap.meeting_drops.to_string()),
+                ("pages", recap.pages_printed.to_string()),
+                ("security", recap.security_contained.to_string()),
+            ],
+        ));
+    }
     let mentor = locale.t(recap.mentor_key());
     commands
         .spawn((phase_root(true), RecapUi))
@@ -505,6 +551,9 @@ fn spawn_recap(commands: &mut Commands, locale: &Locale, recap: &LastRecap, acti
                             crate::education::exam::ExamError::NotEnoughXp => {
                                 locale.t("edu.exam_locked_xp")
                             }
+                            crate::education::exam::ExamError::CurriculumIncomplete => {
+                                locale.t("edu.exam_locked_curriculum")
+                            }
                             crate::education::exam::ExamError::Cooldown => locale.t_params(
                                 "edu.exam_locked_cooldown",
                                 &[("xp", active.data.exam_cooldown_until_xp.to_string())],
@@ -621,6 +670,15 @@ pub fn sync_phase_dialogs(
         recap.rep_delta.hash(&mut h);
         recap.night.hash(&mut h);
         recap.budget_granted.hash(&mut h);
+        recap.live_customers_repaired.hash(&mut h);
+        recap.live_complaints.hash(&mut h);
+        recap.live_towers_restored.hash(&mut h);
+        recap.live_rep_delta.hash(&mut h);
+        recap.office_tickets_resolved.hash(&mut h);
+        recap.meetings_protected.hash(&mut h);
+        recap.meeting_drops.hash(&mut h);
+        recap.pages_printed.hash(&mut h);
+        recap.security_contained.hash(&mut h);
         recap.promotion_ready.hash(&mut h);
         active.data.money.hash(&mut h);
         active.data.owned_tools.hash(&mut h);
@@ -932,6 +990,10 @@ pub fn handle_interact_action(
         || *phase.get() != ShiftPhase::Working
         || *overlay != ActiveOverlay::None
     {
+        return;
+    }
+    if target == crate::player::interact::DeviceTarget::OfficeStairs {
+        pending.push(UiAction::LiveOfficeFloor);
         return;
     }
     // Task fisik selesai lewat interaksi perangkat yang relevan.

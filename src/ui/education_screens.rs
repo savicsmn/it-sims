@@ -108,6 +108,7 @@ fn save(active: &mut ActiveGame, dir: &DataDir) {
 fn exam_reason(locale: &Locale, err: ExamError, cooldown_xp: u32) -> String {
     match err {
         ExamError::NotEnoughXp => locale.t("edu.exam_locked_xp"),
+        ExamError::CurriculumIncomplete => locale.t("edu.exam_locked_curriculum"),
         ExamError::Cooldown => locale.t_params(
             "edu.exam_locked_cooldown",
             &[("xp", cooldown_xp.to_string())],
@@ -647,11 +648,7 @@ fn spawn_module(
                 )],
             ));
             if unlocked {
-                let xp = if done {
-                    (task.xp * 20 / 100).max(1)
-                } else {
-                    task.xp
-                };
+                let xp = if done { 0 } else { task.xp };
                 cells.spawn(theme::button_text(
                     UiAction::EduTaskDone(index),
                     locale.t_params(

@@ -24,31 +24,31 @@ pub const RACK_PRODUCTS: [RackProduct; 6] = [
     RackProduct {
         id: "olt",
         label: "Rack OLT GPON",
-        price: 2_500_000,
+        price: 4_000_000,
         min_rank_level: 1,
     },
     RackProduct {
         id: "patch",
         label: "Rack Patch Fiber",
-        price: 1_500_000,
+        price: 2_500_000,
         min_rank_level: 1,
     },
     RackProduct {
         id: "server",
         label: "Rack Server",
-        price: 4_000_000,
+        price: 6_500_000,
         min_rank_level: 2,
     },
     RackProduct {
         id: "power",
         label: "Rack Power UPS/PDU",
-        price: 3_000_000,
+        price: 5_000_000,
         min_rank_level: 2,
     },
     RackProduct {
         id: "spare",
         label: "Rack Cadangan",
-        price: 1_000_000,
+        price: 1_500_000,
         min_rank_level: 0,
     },
 ];

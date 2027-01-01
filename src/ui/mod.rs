@@ -70,6 +70,7 @@ impl Plugin for UiPlugin {
             .init_resource::<NewCharacterError>()
             .init_resource::<SettingsReturn>()
             .init_resource::<Toast>()
+            .init_resource::<crate::live_network::LiveNetwork>()
             .add_observer(theme::on_activate)
             .add_systems(OnEnter(GameState::Boot), boot_to_menu)
             .add_systems(OnEnter(GameState::MainMenu), menus::spawn_main_menu)

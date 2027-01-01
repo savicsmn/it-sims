@@ -27,7 +27,7 @@ Sumber aturan: `BRIEF.md`, `NOC-DETAIL.md`, `NOC-INSIDEN.md`, `PRD.md`, dan kata
 
 - XP dasar mengikuti PRD: task rutin 5–15, Junior 20–50, Engineer 60–120, Senior 150–300, insiden mayor 400+. XP kurikulum latihan pertama kali boleh memakai nilai task di bawah; pengulangan sandbox dibatasi agar tidak menjadi farming.
 - Pengulangan jenis task yang sama dalam 7 hari game terakhir: XP dikali `0.7^n`, dengan `n` jumlah pengulangan, minimum 20% XP dasar. Pertama kali, tanpa bantuan, atau config benar tanpa petunjuk: bonus maksimal ×1,5. Versi insiden shift yang gagal SLA memberi XP 0 untuk task itu; versi latihan boleh diulang tanpa hukuman karier.
-- Ambang siap ujian promosi tetap lama: Junior ke Engineer 3.000 XP, Engineer ke Senior 9.000 XP, Senior ke Kepala 20.000 XP. Menyelesaikan modul saja tidak otomatis promosi.
+- Ambang siap ujian promosi (diperpanjang 1 Jan 2027): Junior ke Engineer 5.000 XP, Engineer ke Senior 16.000 XP, Senior ke Kepala 38.000 XP, dan modul kurikulum jabatan saat ini wajib tuntas (Junior modul 1-2, Engineer 3-7, Senior 8-10). Menyelesaikan modul saja tidak otomatis promosi; pengulangan task kurikulum adalah latihan tanpa XP.
 - Pembukaan task karier: Modul 1–2 untuk Junior, Modul 3–7 untuk Engineer, Modul 8–10 untuk Senior, dan task audit/anggaran/insiden mayor untuk Kepala. Teori modul berikutnya boleh dibaca lebih awal, tetapi insiden kariernya tetap terkunci jabatan.
 - Generator memakai seed slot, hari, dan perusahaan. Variabel yang berubah meliputi subnet, VLAN, channel, nama pelanggan fiktif, tower/node, penyebab, redaman, beban trafik, merek/tier alat, dan SLA. Hari yang sama pada slot yang sama menghasilkan variabel yang sama agar XP tidak bisa di-farming dengan memuat ulang save.
 

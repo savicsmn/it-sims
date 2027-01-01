@@ -26,7 +26,7 @@ Game Android 3D orang pertama, landscape dua tangan, Rust + Bevy. Simulator staf
 
 ## Tahap 3 — Shift penuh, task harian, XP/reputasi/gaji (v0.2)
 - Generator task harian ter-seed (hari+slot+perusahaan), pool insiden Junior+Engineer + task rutin, alert bertahap, timer SLA, jam shift 8–15 menit nyata, shift malam.
-- XP lama-sulit semua tingkat (acuan siap ujian: 3.000 / 9.000 / 20.000 XP kumulatif), pengulangan task sama XP mengecil `0.7^n` min 20%, bonus task sulit/tanpa bantuan.
+- XP lama-sulit semua tingkat (acuan siap ujian: 5.000 / 16.000 / 38.000 XP kumulatif + modul kurikulum jabatan saat ini tuntas), pengulangan task sama XP mengecil `0.7^n` min 20%, bonus task sulit/tanpa bantuan.
 - Reputasi 0–100 mulai 70, habis = dipecat; gaji per shift naik tiap promosi untuk upgrade alat; rekap pulang.
 - **Selesai jika:** 3 shift berurutan enak dimainkan; simulasi headless 20 shift membuktikan promosi tidak tercapai 1–2 shift.
 
