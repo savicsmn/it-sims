@@ -27,7 +27,7 @@ def main() -> int:
             if not name.endswith(".b64"):
                 continue
             src = os.path.join(folder, name)
-            dst = src[: -len(".b64")]
+            dst = os.path.join(folder, name[:-4])
             with open(src, "rb") as fh:
                 data = base64.b64decode(fh.read())
             if os.path.exists(dst):
