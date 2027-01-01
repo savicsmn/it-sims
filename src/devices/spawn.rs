@@ -14,10 +14,12 @@ pub fn spawn_device(
     transform: Transform,
 ) -> Entity {
     let spec = catalog.require(id);
+    let _ = asset_server;
     commands
         .spawn((
-            WorldAssetRoot(asset_server.load(spec.scene_path())),
+            crate::world::merge::DeferredModel(spec.scene_path()),
             transform,
+            Visibility::Inherited,
         ))
         .id()
 }

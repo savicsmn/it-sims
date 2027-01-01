@@ -240,8 +240,9 @@ fn setup_world(
     for (id, x, y, z) in placements {
         let spec = catalog.require(id);
         commands.spawn((
-            WorldAssetRoot(asset_server.load(spec.scene_path())),
+            merge::DeferredModel(spec.scene_path()),
             Transform::from_xyz(x, y, z),
+            Visibility::Inherited,
             GameplayEntity,
             RoomKind::Noc,
         ));
@@ -268,8 +269,9 @@ fn setup_world(
     // Genset di sudut kanan depan.
     let genset = catalog.require("genset");
     commands.spawn((
-        WorldAssetRoot(asset_server.load(genset.scene_path())),
+        merge::DeferredModel(genset.scene_path()),
         Transform::from_xyz(4.25, 0.0, 2.55),
+        Visibility::Inherited,
         GameplayEntity,
         RoomKind::Noc,
     ));
@@ -525,6 +527,7 @@ impl Plugin for WorldPlugin {
         app.init_resource::<crate::live_network::LiveNetwork>()
             .init_resource::<merge::MergeStats>()
             .init_resource::<merge::MergePacer>()
+            .init_resource::<merge::LoadPacer>()
             .add_systems(
                 Startup,
                 setup_world.after(crate::devices::led::prepare_led_materials),
@@ -538,6 +541,7 @@ impl Plugin for WorldPlugin {
                     company_visual::sync_company_visuals,
                     sync_room_occlusion,
                     racks::sync_rack_layout,
+                    merge::load_deferred_models,
                     merge::merge_static_models,
                 ),
             );
