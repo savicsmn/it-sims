@@ -26,13 +26,13 @@ fn preset_final_low_medium_high() {
     assert!(!GraphicsPreset::Low.shadows_enabled());
     assert!(!GraphicsPreset::Low.fxaa_enabled());
     assert_eq!(GraphicsPreset::Low.msaa(), Msaa::Off);
-    assert_eq!(GraphicsPreset::Low.render_scale(), 0.60);
-    assert_eq!(GraphicsPreset::Low.point_lights(), 1);
+    assert_eq!(GraphicsPreset::Low.render_scale(), 0.50);
+    assert_eq!(GraphicsPreset::Low.point_lights(), 0);
     // Sedang: FXAA, bayangan, render 0,85x (target 60 FPS Helio G85).
-    assert!(GraphicsPreset::Medium.fxaa_enabled());
+    assert!(!GraphicsPreset::Medium.fxaa_enabled());
     assert!(!GraphicsPreset::Medium.shadows_enabled());
     assert_eq!(GraphicsPreset::Medium.msaa(), Msaa::Off);
-    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.75);
+    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.65);
     // Tinggi: MSAA 4x, tanpa FXAA, bayangan penuh.
     assert!(!GraphicsPreset::High.fxaa_enabled());
     assert_eq!(GraphicsPreset::High.msaa(), Msaa::Sample4);

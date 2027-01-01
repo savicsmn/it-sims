@@ -1,0 +1,128 @@
+//! Uji penggabungan model statis: primitive glTF banyak menjadi
+//! satu mesh vertex-color per perangkat (draw call turun drastis
+//! di Mali-G52), preset Tinggi tidak digabung.
+
+use bevy::asset::AssetPlugin;
+use bevy::math::Affine3A;
+use bevy::mesh::VertexAttributeValues;
+use bevy::prelude::*;
+
+use it_sims::settings::{GraphicsPreset, Settings};
+use it_sims::world::merge::{
+    MergePart, MergeStats, average_texture_color, merge_parts, merge_static_models,
+};
+
+#[test]
+fn gabung_primitive_jadi_satu_mesh_vertex_color() {
+    let a: Mesh = Cuboid::new(1.0, 1.0, 1.0).into();
+    let b: Mesh = Cuboid::new(0.5, 0.5, 0.5).into();
+    let parts = [
+        MergePart {
+            mesh: &a,
+            transform: Affine3A::IDENTITY,
+            color: [0.2, 0.2, 0.2, 1.0],
+        },
+        MergePart {
+            mesh: &b,
+            transform: Affine3A::from_translation(Vec3::new(2.0, 0.0, 0.0)),
+            color: [0.1, 0.9, 0.3, 1.0],
+        },
+    ];
+    let merged = merge_parts(&parts).expect("geometri harus tergabung");
+    let Some(VertexAttributeValues::Float32x3(pos)) = merged.attribute(Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("posisi hilang");
+    };
+    let Some(VertexAttributeValues::Float32x4(colors)) = merged.attribute(Mesh::ATTRIBUTE_COLOR)
+    else {
+        panic!("vertex color hilang");
+    };
+    assert_eq!(pos.len(), 48);
+    assert_eq!(colors.len(), 48);
+    assert_eq!(merged.indices().map(|i| i.len()), Some(72));
+    // Bagian kedua bergeser +2 di x.
+    assert!(pos.iter().any(|p| p[0] > 2.0));
+}
+
+#[test]
+fn rata_rata_tekstur_melewati_piksel_transparan() {
+    let mut image = Image::new_target_texture(
+        2,
+        1,
+        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+        None,
+    );
+    image.data = Some(vec![255, 0, 0, 255, 0, 0, 255, 0]);
+    let avg = average_texture_color(&image).expect("RGBA8 harus terbaca");
+    assert!(avg[0] > 0.9 && avg[2] < 0.1, "{avg:?}");
+}
+
+fn app_dengan_scene(preset: GraphicsPreset) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()));
+    app.init_asset::<Mesh>();
+    app.init_asset::<StandardMaterial>();
+    app.init_asset::<Image>();
+    app.init_asset::<bevy::world_serialization::WorldAsset>();
+    app.insert_resource(Settings {
+        graphics: preset,
+        ..default()
+    });
+    app.init_resource::<MergeStats>();
+    app.add_systems(Update, merge_static_models);
+
+    let (mesh_a, mesh_b, mat) = {
+        let mut meshes = app.world_mut().resource_mut::<Assets<Mesh>>();
+        let a = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
+        let b = meshes.add(Cuboid::new(0.5, 0.5, 0.5));
+        let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        let m = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.2, 0.2, 0.25),
+            ..default()
+        });
+        (a, b, m)
+    };
+    let root = app
+        .world_mut()
+        .spawn((
+            WorldAssetRoot(Handle::default()),
+            Transform::IDENTITY,
+            GlobalTransform::IDENTITY,
+        ))
+        .with_children(|parent| {
+            for mesh in [mesh_a, mesh_b] {
+                parent.spawn((
+                    Mesh3d(mesh),
+                    MeshMaterial3d(mat.clone()),
+                    Transform::IDENTITY,
+                    GlobalTransform::IDENTITY,
+                ));
+            }
+        })
+        .id();
+    (app, root)
+}
+
+#[test]
+fn sistem_menggabung_akar_scene_jadi_satu_draw() {
+    let (mut app, root) = app_dengan_scene(GraphicsPreset::Low);
+    app.update();
+    let stats = *app.world().resource::<MergeStats>();
+    assert_eq!(stats.roots, 1);
+    assert_eq!(stats.primitives_before, 2);
+    assert_eq!(stats.draws_after, 1);
+    let children: Vec<Entity> = app
+        .world()
+        .get::<Children>(root)
+        .map(|c| c.iter().collect())
+        .unwrap_or_default();
+    assert_eq!(children.len(), 1, "satu mesh gabungan saja");
+    assert!(app.world().get::<Mesh3d>(children[0]).is_some());
+}
+
+#[test]
+fn preset_tinggi_tidak_digabung() {
+    let (mut app, _root) = app_dengan_scene(GraphicsPreset::High);
+    app.update();
+    assert_eq!(app.world().resource::<MergeStats>().roots, 0);
+}

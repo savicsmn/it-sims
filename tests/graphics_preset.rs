@@ -32,8 +32,8 @@ fn settings_app(preset: GraphicsPreset) -> App {
 
 #[test]
 fn render_scale_follows_spec() {
-    assert_eq!(GraphicsPreset::Low.render_scale(), 0.60);
-    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.75);
+    assert_eq!(GraphicsPreset::Low.render_scale(), 0.50);
+    assert_eq!(GraphicsPreset::Medium.render_scale(), 0.65);
     assert_eq!(GraphicsPreset::High.render_scale(), 1.0);
 }
 
@@ -53,11 +53,11 @@ fn render_target_size_uses_window_physical_size() {
     };
     assert_eq!(
         render_target_size(&window, GraphicsPreset::Low),
-        (648, 1440)
+        (540, 1200)
     );
     assert_eq!(
         render_target_size(&window, GraphicsPreset::Medium),
-        (810, 1800)
+        (702, 1560)
     );
     assert_eq!(
         render_target_size(&window, GraphicsPreset::High),
@@ -68,8 +68,8 @@ fn render_target_size_uses_window_physical_size() {
 #[test]
 fn preset_low_lights_and_shadows() {
     assert!(!GraphicsPreset::Low.shadows_enabled());
-    assert_eq!(GraphicsPreset::Low.point_lights(), 1);
-    assert_eq!(GraphicsPreset::Medium.point_lights(), 1);
+    assert_eq!(GraphicsPreset::Low.point_lights(), 0);
+    assert_eq!(GraphicsPreset::Medium.point_lights(), 0);
     assert_eq!(GraphicsPreset::High.point_lights(), 3);
     assert_eq!(GraphicsPreset::Low.shadow_cascades(), 1);
     assert_eq!(GraphicsPreset::Medium.shadow_cascades(), 1);
@@ -108,11 +108,11 @@ fn apply_graphics_settings_updates_runtime_resources() {
             .unwrap()
             .shadow_maps_enabled
     );
-    // Sedang: satu lampu plafon nyala, sisanya mati.
-    for entity in &point_lights[..1] {
+    // Sedang: tanpa PointLight (biaya PBR per piksel).
+    for entity in &point_lights {
         assert_eq!(
             *app.world().get::<Visibility>(*entity).unwrap(),
-            Visibility::Inherited
+            Visibility::Hidden
         );
     }
     assert_eq!(
@@ -136,7 +136,7 @@ fn apply_graphics_settings_updates_runtime_resources() {
     );
     assert_eq!(
         *app.world().get::<Visibility>(point_lights[0]).unwrap(),
-        Visibility::Inherited
+        Visibility::Hidden
     );
     assert_eq!(
         *app.world().get::<Visibility>(point_lights[1]).unwrap(),
@@ -244,7 +244,7 @@ fn apply_render_target_switches_target_and_preview_size() {
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (768, 432));
+        assert_eq!((image.width(), image.height()), (640, 360));
     }
     assert!(matches!(
         app.world().get::<RenderTarget>(camera).unwrap(),
@@ -268,7 +268,7 @@ fn apply_render_target_switches_target_and_preview_size() {
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (480, 360));
+        assert_eq!((image.width(), image.height()), (400, 300));
     }
 
     // Preset Sedang: render 0,85x ke texture, preview tetap tampil.
@@ -277,7 +277,7 @@ fn apply_render_target_switches_target_and_preview_size() {
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (600, 450));
+        assert_eq!((image.width(), image.height()), (520, 390));
     }
     assert!(matches!(
         app.world().get::<RenderTarget>(camera).unwrap(),
