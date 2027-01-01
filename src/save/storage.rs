@@ -201,6 +201,22 @@ pub fn write_crash_log(dir: &Path, message: &str) {
     }
 }
 
+/// Breadcrumb tahap terakhir sebelum crash (mis. model yang sedang
+/// digabung). Ditulis sebelum operasi berisiko agar force close
+/// tanpa panic (OOM/driver) tetap meninggalkan jejak tahapnya.
+pub fn write_breadcrumb(dir: &Path, message: &str) {
+    if fs::create_dir_all(dir).is_ok() {
+        let _ = fs::write(dir.join("breadcrumb.txt"), message);
+    }
+}
+
+/// Breadcrumb terakhir sesi sebelumnya, bila ada.
+pub fn read_breadcrumb(dir: &DataDir) -> Option<String> {
+    let raw = fs::read_to_string(dir.0.join("breadcrumb.txt")).ok()?;
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
 /// Isi log panic sesi sebelumnya, bila ada dan tidak kosong.
 pub fn read_crash_log(dir: &DataDir) -> Option<String> {
     let raw = fs::read_to_string(dir.0.join("crash-log.txt")).ok()?;

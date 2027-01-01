@@ -57,16 +57,44 @@ pub struct MergePart<'a> {
 /// DirectionalLight ruangan) untuk shading vertex sederhana.
 const BAKE_LIGHT_DIR: Vec3 = Vec3::new(0.45, 0.75, 0.35);
 
-/// Maksimum akar model digabung per frame. Menggabung puluhan
-/// model dalam satu frame (saat banyak scene selesai termuat
-/// bersamaan) membuat lonjakan alokasi CPU + upload GPU yang
-/// bisa membunuh proses di Mali kelas bawah; disebar per frame
-/// hasilnya sama, puncaknya jauh lebih rendah.
-pub const MAX_MERGES_PER_FRAME: usize = 2;
+/// Maksimum akar model digabung per jeda pacing. Laporan HP
+/// sesudah batas 2/frame: FPS naik 9 -> 24 lalu force close,
+/// pola puncak memori/driver saat banyak merge + upload GPU
+/// beruntun. Sekarang satu akar per jeda waktu (lihat
+/// `merge_interval_secs`), bukan per frame.
+pub const MAX_MERGES_PER_FRAME: usize = 1;
+
+/// Jeda antar merge model. Mode aman (sesudah crash/GPU bawah)
+/// jauh lebih lambat agar upload GPU dan pelepasan tekstur
+/// lama sempat selesai di antara dua model.
+pub const fn merge_interval_secs(crash_safe_mode: bool) -> f32 {
+    if crash_safe_mode { 0.25 } else { 0.08 }
+}
+
+/// Penjadwal pacing merge antar frame.
+#[derive(Resource, Debug, Default)]
+pub struct MergePacer {
+    cooldown: f32,
+}
+
+impl MergePacer {
+    /// True tepat saat satu merge boleh jalan; memanggilnya
+    /// menghabiskan jatah dan memulai jeda berikutnya.
+    pub fn try_acquire(&mut self, delta_secs: f32, crash_safe_mode: bool) -> bool {
+        if delta_secs.is_finite() && delta_secs > 0.0 {
+            self.cooldown = (self.cooldown - delta_secs).max(0.0);
+        }
+        if self.cooldown > 0.0 {
+            return false;
+        }
+        self.cooldown = merge_interval_secs(crash_safe_mode);
+        true
+    }
+}
 
 /// Batas vertex satu mesh gabungan. Di atas ini model dibiarkan
 /// apa adanya daripada mengalokasikan mesh raksasa.
-pub const MAX_MERGED_VERTICES: usize = 300_000;
+pub const MAX_MERGED_VERTICES: usize = 150_000;
 
 /// Gabung banyak primitive jadi satu mesh vertex-color.
 /// Kembalikan `None` bila tidak ada geometri yang bisa digabung.
@@ -163,7 +191,7 @@ pub fn average_texture_color(image: &Image) -> Option<[f32; 4]> {
         return None;
     }
     // Sampel maks ~4096 piksel agar startup tidak berat.
-    let stride = (pixels / 4096).max(1);
+    let stride = (pixels / 1024).max(1);
     let (mut r, mut g, mut b, mut count) = (0f64, 0f64, 0f64, 0f64);
     let mut i = 0usize;
     while i < pixels {
@@ -185,12 +213,20 @@ pub fn average_texture_color(image: &Image) -> Option<[f32; 4]> {
 
 /// Warna representatif satu material: emissive kuat menang (LED),
 /// lalu rata-rata tekstur base color, lalu base_color polos.
-fn material_color(material: &StandardMaterial, images: &Assets<Image>) -> [f32; 4] {
+fn material_color(
+    material: &StandardMaterial,
+    images: &Assets<Image>,
+    touch_texture: bool,
+) -> [f32; 4] {
     let emissive = material.emissive;
     if emissive.red.max(emissive.green).max(emissive.blue) > 0.25 {
         return [emissive.red, emissive.green, emissive.blue, 1.0];
     }
-    if let Some(handle) = &material.base_color_texture
+    // Mode aman: jangan sentuh data tekstur sama sekali saat
+    // merge (tunda tekstur); warna dasar cukup dan menghindari
+    // akses/upload tekstur besar di tengah puncak memori.
+    if touch_texture
+        && let Some(handle) = &material.base_color_texture
         && let Some(image) = images.get(handle)
         && let Some(avg) = average_texture_color(image)
     {
@@ -217,10 +253,18 @@ pub fn merge_static_models(
     mut materials: ResMut<Assets<StandardMaterial>>,
     images: Res<Assets<Image>>,
     mut stats: ResMut<MergeStats>,
+    mut pacer: ResMut<MergePacer>,
+    time: Res<Time>,
+    dir: Option<Res<crate::save::storage::DataDir>>,
     asset_server: Res<AssetServer>,
     mut shared_material: Local<Option<Handle<StandardMaterial>>>,
     roots: Query<
-        (Entity, &GlobalTransform, &WorldAssetRoot),
+        (
+            Entity,
+            &GlobalTransform,
+            &WorldAssetRoot,
+            Option<&Visibility>,
+        ),
         (
             With<WorldAssetRoot>,
             Without<MergedStatic>,
@@ -247,10 +291,21 @@ pub fn merge_static_models(
         })
         .clone();
 
+    // Pacing waktu: satu akar per jeda, bukan per frame.
+    if !pacer.try_acquire(time.delta_secs(), settings.crash_safe_mode) {
+        return;
+    }
     let mut merged_this_frame = 0usize;
-    for (root, root_global, scene_root) in &roots {
+    for (root, root_global, scene_root, visibility) in &roots {
         if merged_this_frame >= MAX_MERGES_PER_FRAME {
             break;
+        }
+        // Ruangan tersembunyi (kantor saat jalur NOC, variasi
+        // perusahaan lain) ditunda merge-nya sampai terlihat:
+        // menggabung semuanya di awal hanya menaikkan puncak
+        // memori untuk model yang belum tentu dipakai sesi ini.
+        if visibility == Some(&Visibility::Hidden) {
+            continue;
         }
         // Scene gagal termuat (aset hilang/rusak): tandai selesai
         // dan biarkan kosong, jangan pindai ulang tiap frame.
@@ -295,7 +350,7 @@ pub fn merge_static_models(
             let Some(material_asset) = materials.get(&mat.0) else {
                 continue;
             };
-            let color = material_color(material_asset, &images);
+            let color = material_color(material_asset, &images, !settings.crash_safe_mode);
             if color[3] < 0.1 {
                 continue; // Hampir transparan penuh: buang.
             }
@@ -322,6 +377,17 @@ pub fn merge_static_models(
                 })
             })
             .collect();
+        if let Some(dir) = &dir {
+            crate::save::storage::write_breadcrumb(
+                &dir.0,
+                &format!(
+                    "merge model {:?} ({} primitive, akar ke-{})",
+                    scene_root.0.path(),
+                    merge_input.len(),
+                    stats.roots + 1
+                ),
+            );
+        }
         let Some(merged) = merge_parts(&merge_input) else {
             // Geometri tidak bisa digabung (rusak/terlalu besar):
             // biarkan model asli tampil, jangan coba lagi tiap frame.
@@ -349,6 +415,12 @@ pub fn merge_static_models(
             ));
         merged_this_frame += 1;
         stats.roots += 1;
+        if let Some(dir) = &dir {
+            crate::save::storage::write_breadcrumb(
+                &dir.0,
+                &format!("merge selesai {} akar", stats.roots),
+            );
+        }
         stats.primitives_before += primitive_count;
         stats.draws_after += 1;
         info!(

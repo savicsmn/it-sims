@@ -491,3 +491,24 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
   faktor 0,60.
 - Belum teruji FPS di Oppo A58 fisik; angka pasti dari FPS
   counter sesudah build Codespace. Jangan klaim 60 FPS.
+
+## FPS 24 lalu force close (1 Jan 2027, belum commit)
+
+- Laporan HP sesudah PR #14: FPS tampil 24 (naik dari 9, merge
+  mesh bekerja) lalu force close. Pola puncak memori/driver saat
+  merge + upload GPU beruntun, bukan simulasi.
+- Merge sekarang dipacing waktu: 1 akar model per 0,08 detik,
+  mode aman 0,25 detik (sebelumnya 2 per frame). Root ruangan
+  tersembunyi (kantor/variasi perusahaan lain) ditunda merge-nya
+  sampai terlihat. Batas vertex mesh gabungan 300k -> 150k.
+- Mode aman agresif persisten (`crash_safe_mode`): aktif sesudah
+  force close atau GPU kelas bawah mulai Rendah; merge lambat,
+  tekstur tidak disentuh saat merge, resolusi dinamis mulai dari
+  faktor terendah (efektif 0,30x di Rendah) dan naik hanya bila
+  FPS >= 59. Pilihan preset manual mematikannya.
+- Breadcrumb tahap terakhir (`breadcrumb.txt`) ditulis sebelum
+  dan sesudah tiap merge; startup berikutnya mencatatnya di log
+  bila sesi sebelumnya tidak bersih, jadi crash OOM/driver tanpa
+  panic tetap ketahuan tahapnya tanpa logcat.
+- Belum teruji di Oppo A58 fisik; jangan klaim sembuh/60 FPS
+  sebelum build Codespace dan counter HP membuktikan.
