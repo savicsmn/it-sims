@@ -14,7 +14,10 @@ use bevy::window::PrimaryWindow;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::{Lang, Locale};
-use crate::save::storage::{DataDir, load_settings, save_settings};
+use crate::save::storage::{
+    DataDir, arm_startup_guard, clear_startup_guard, load_settings, previous_run_unclean,
+    read_crash_log, save_settings,
+};
 
 pub mod gpu;
 pub use gpu::{GpuClass, classify_gpu};
@@ -625,6 +628,76 @@ pub fn persist_settings(settings: &Settings, dir: &DataDir) {
     }
 }
 
+/// Mode aman sesudah sesi sebelumnya force close: paksa preset
+/// Rendah (merge mesh, tanpa bayangan/MSAA/point light, render
+/// 0,50x) dan tandai auto-preset selesai agar tidak ditimpa lagi.
+/// Pemain tetap bisa menaikkan preset manual sesudah game stabil.
+pub fn apply_crash_safe_mode(settings: &mut Settings) {
+    settings.graphics = GraphicsPreset::Low;
+    settings.graphics_auto_applied = true;
+}
+
+/// Detik sesi harus stabil sebelum penanda crash-loop dihapus.
+pub const STARTUP_STABLE_SECS: f32 = 20.0;
+
+/// Keadaan penanda crash-loop sesi ini.
+#[derive(Resource, Debug, Default)]
+pub struct StartupGuard {
+    key: Option<(crate::states::GameState, crate::states::ShiftPhase)>,
+    stable_secs: f32,
+    cleared: bool,
+}
+
+impl StartupGuard {
+    /// Beri satu frame; kembalikan true tepat saat penanda boleh
+    /// dihapus (stabil cukup lama di keadaan yang sama). Pindah
+    /// keadaan (mis. masuk shift) mengulang hitungan dan meminta
+    /// penanda ditulis ulang lewat `needs_rearm`.
+    pub fn observe(
+        &mut self,
+        delta_secs: f32,
+        key: (crate::states::GameState, crate::states::ShiftPhase),
+    ) -> bool {
+        if self.key != Some(key) {
+            self.key = Some(key);
+            self.stable_secs = 0.0;
+            self.cleared = false;
+            return false;
+        }
+        if self.cleared || !(0.0..=0.5).contains(&delta_secs) {
+            return false;
+        }
+        self.stable_secs += delta_secs;
+        if self.stable_secs >= STARTUP_STABLE_SECS {
+            self.cleared = true;
+            return true;
+        }
+        false
+    }
+
+    pub fn needs_rearm(&self) -> bool {
+        !self.cleared && self.stable_secs == 0.0
+    }
+}
+
+/// Tulis ulang penanda saat pindah keadaan, hapus sesudah stabil.
+fn startup_guard_system(
+    time: Res<Time>,
+    state: Res<State<crate::states::GameState>>,
+    phase: Res<State<crate::states::ShiftPhase>>,
+    mut guard: ResMut<StartupGuard>,
+    dir: Res<DataDir>,
+) {
+    let key = (*state.get(), *phase.get());
+    let was_new_key = guard.key != Some(key);
+    if guard.observe(time.delta_secs(), key) {
+        clear_startup_guard(&dir);
+        info!("sesi stabil {STARTUP_STABLE_SECS} detik, penanda crash-loop dihapus");
+    } else if was_new_key {
+        arm_startup_guard(&dir);
+    }
+}
+
 /// Muat pengaturan saat startup lalu selaraskan bahasa aktif.
 fn load_settings_startup(
     mut settings: ResMut<Settings>,
@@ -634,6 +707,21 @@ fn load_settings_startup(
     if let Some(loaded) = load_settings(&dir) {
         *settings = loaded.sanitized();
     }
+    if previous_run_unclean(&dir) {
+        // Sesi sebelumnya force close sebelum stabil: jangan
+        // ulangi preset yang sama, masuk mode aman Rendah.
+        apply_crash_safe_mode(&mut settings);
+        persist_settings(&settings, &dir);
+        match read_crash_log(&dir) {
+            Some(log) => {
+                warn!("sesi sebelumnya force close, mode aman Rendah. Panic terakhir: {log}")
+            }
+            None => warn!(
+                "sesi sebelumnya berakhir tidak bersih (tanpa panic tercatat;                  kemungkinan OOM/driver dibunuh sistem), mode aman Rendah"
+            ),
+        }
+    }
+    arm_startup_guard(&dir);
     locale.set_lang(settings.lang);
 }
 
@@ -669,6 +757,7 @@ impl Plugin for SettingsPlugin {
             .init_resource::<AutoDowngrade>()
             .init_resource::<DynamicResolution>()
             .init_resource::<WorldRenderTarget>()
+            .init_resource::<StartupGuard>()
             .add_systems(Startup, load_settings_startup)
             .add_systems(
                 Update,
@@ -680,6 +769,7 @@ impl Plugin for SettingsPlugin {
             )
             .add_systems(Update, auto_downgrade_system)
             .add_systems(Update, dynamic_resolution_system)
-            .add_systems(Update, apply_gpu_preset_once);
+            .add_systems(Update, apply_gpu_preset_once)
+            .add_systems(Update, startup_guard_system);
     }
 }

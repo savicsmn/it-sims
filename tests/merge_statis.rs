@@ -126,3 +126,55 @@ fn preset_tinggi_tidak_digabung() {
     app.update();
     assert_eq!(app.world().resource::<MergeStats>().roots, 0);
 }
+
+#[test]
+fn geometri_nan_dilewati_bukan_menghasilkan_mesh_rusak() {
+    let mut rusak: Mesh = Cuboid::new(1.0, 1.0, 1.0).into();
+    rusak.insert_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vec![[f32::NAN, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+    );
+    let parts = [MergePart {
+        mesh: &rusak,
+        transform: Affine3A::IDENTITY,
+        color: [1.0, 1.0, 1.0, 1.0],
+    }];
+    assert!(merge_parts(&parts).is_none());
+}
+
+#[test]
+fn merge_dibatasi_per_frame() {
+    // Tiga akar sekaligus: satu frame hanya menggabung batasnya,
+    // sisanya frame berikutnya (anti lonjakan alokasi/GPU).
+    let (mut app, _root) = app_dengan_scene(GraphicsPreset::Low);
+    for _ in 0..2 {
+        let (mesh, mat) = {
+            let mut meshes = app.world_mut().resource_mut::<Assets<Mesh>>();
+            let m = meshes.add(Cuboid::new(0.5, 0.5, 0.5));
+            let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+            let mat = materials.add(StandardMaterial::default());
+            (m, mat)
+        };
+        app.world_mut()
+            .spawn((
+                WorldAssetRoot(Handle::default()),
+                Transform::IDENTITY,
+                GlobalTransform::IDENTITY,
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    Mesh3d(mesh),
+                    MeshMaterial3d(mat),
+                    Transform::IDENTITY,
+                    GlobalTransform::IDENTITY,
+                ));
+            });
+    }
+    app.update();
+    assert_eq!(
+        app.world().resource::<MergeStats>().roots,
+        it_sims::world::merge::MAX_MERGES_PER_FRAME
+    );
+    app.update();
+    assert_eq!(app.world().resource::<MergeStats>().roots, 3);
+}

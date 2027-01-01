@@ -169,6 +169,12 @@ pub fn main() {
     // didiagnosis dari log, bukan hilang tanpa jejak.
     std::panic::set_hook(Box::new(|info| {
         eprintln!("[it-sims] PANIC: {info}");
+        // Simpan juga ke file data: startup berikutnya mencatatnya
+        // di log dan masuk mode aman, tanpa perlu adb/logcat.
+        crate::save::storage::write_crash_log(
+            &crate::save::storage::DataDir::resolve().0,
+            &format!("{info}"),
+        );
     }));
     build_app().run();
 }
