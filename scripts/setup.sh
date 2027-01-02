@@ -28,9 +28,39 @@ install_system_packages() {
   $SUDO apt-get update -qq
   DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq --no-install-recommends \
     build-essential pkg-config curl ca-certificates git unzip \
+    python3 python3-pil \
     libasound2-dev libudev-dev \
     libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
     libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+}
+
+# Pillow (PIL) wajib untuk scripts/buat_model_gabungan.py dan
+# scripts/optimasi_aset_mobile.py; keduanya gagal keras tanpa Pillow
+# (CI pernah merah di langkah Format, clippy, test karena ini).
+# Paket sistem python3-pil dipakai agar tidak kena PEP 668
+# (externally-managed-environment) di Ubuntu/Codespace.
+install_pillow() {
+  if python3 -c 'import PIL' >/dev/null 2>&1; then
+    log "Pillow sudah ada: $(python3 -c 'import PIL; print(PIL.__version__)')"
+    return
+  fi
+  if command -v apt-get >/dev/null 2>&1; then
+    log "memasang Pillow (python3-pil)"
+    $SUDO apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq --no-install-recommends \
+      python3 python3-pil
+  elif command -v pip3 >/dev/null 2>&1; then
+    log "memasang Pillow lewat pip3"
+    pip3 install --user Pillow
+  elif python3 -m pip --version >/dev/null 2>&1; then
+    log "memasang Pillow lewat python3 -m pip"
+    python3 -m pip install --user Pillow
+  fi
+  if ! python3 -c 'import PIL' >/dev/null 2>&1; then
+    echo "[setup] Pillow (PIL) tetap tidak ada; pasang manual: sudo apt-get install -y python3-pil" >&2
+    exit 1
+  fi
+  log "Pillow terpasang: $(python3 -c 'import PIL; print(PIL.__version__)')"
 }
 
 install_java17() {
@@ -132,6 +162,7 @@ install_android() {
 python3 scripts/decode_aset.py || true
 
 install_system_packages
+install_pillow
 install_rust
 
 if [ "${SKIP_ANDROID:-0}" = "1" ]; then

@@ -53,7 +53,7 @@ import sys
 try:
     from PIL import Image
 except ImportError:
-    print("[model-gabungan] Pillow wajib ada (pip install Pillow)", file=sys.stderr)
+    print("[model-gabungan] Pillow wajib ada; jalankan: bash scripts/setup.sh", file=sys.stderr)
     sys.exit(1)
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")

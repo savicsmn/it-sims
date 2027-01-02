@@ -33,7 +33,7 @@ except ImportError:
     print(
         "[optimasi-aset] Pillow (PIL) tidak ada; tekstur TIDAK "
         "dikecilkan dan APK akan rawan force close di HP kelas "
-        "bawah. Pasang dulu: pip install Pillow",
+        "bawah. Pasang dulu: bash scripts/setup.sh",
         file=sys.stderr,
     )
     sys.exit(1)
