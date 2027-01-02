@@ -120,8 +120,11 @@ pub fn build_app() -> App {
             ..default()
         })
         .set(bevy::image::ImagePlugin {
+            // Sampler paling sederhana: anisotropi di Mali-G52
+            // menambah variasi sampler/descriptor tanpa guna di
+            // preset ringan (tekstur label sudah jadi plat warna).
             default_sampler: bevy::image::ImageSamplerDescriptor {
-                anisotropy_clamp: 2,
+                anisotropy_clamp: 1,
                 ..bevy::image::ImageSamplerDescriptor::linear()
             },
         })
@@ -130,6 +133,11 @@ pub fn build_app() -> App {
             ..default()
         });
 
+    // Batasi upload aset GPU per frame: decode+upload tekstur
+    // model beruntun adalah puncak descriptor/memori di Mali.
+    app.insert_resource(bevy::render::render_asset::RenderAssetBytesPerFrame {
+        max_bytes: Some(2 * 1024 * 1024),
+    });
     app.add_plugins(plugins)
         .add_plugins(I18nPlugin)
         .add_plugins(SavePlugin)

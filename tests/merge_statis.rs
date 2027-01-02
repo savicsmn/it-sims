@@ -120,8 +120,22 @@ fn sistem_menggabung_akar_scene_jadi_satu_draw() {
         .get::<Children>(root)
         .map(|c| c.iter().collect())
         .unwrap_or_default();
-    assert_eq!(children.len(), 1, "satu mesh gabungan saja");
-    assert!(app.world().get::<Mesh3d>(children[0]).is_some());
+    // Anak asli disembunyikan, bukan di-despawn: membebaskan
+    // descriptor set-nya memfragmentasi pool Vulkan Mali-G52
+    // (VK_ERROR_FRAGMENTED_POOL). Yang terlihat hanya mesh
+    // gabungan (anak terakhir, tanpa Visibility::Hidden).
+    assert_eq!(children.len(), 3, "2 anak asli tersembunyi + 1 gabungan");
+    for child in &children[..2] {
+        assert_eq!(
+            app.world().get::<Visibility>(*child),
+            Some(&Visibility::Hidden)
+        );
+    }
+    assert!(app.world().get::<Mesh3d>(children[2]).is_some());
+    assert!(
+        app.world().get::<WorldAssetRoot>(root).is_some(),
+        "handle scene dipertahankan agar descriptor tidak dibebaskan"
+    );
 }
 
 #[test]

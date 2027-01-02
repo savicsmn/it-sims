@@ -15,8 +15,13 @@
 //! bila material bertekstur, lalu diberi shading arah sederhana yang
 //! dibakar ke vertex color. Label/silkscreen tekstur hilang (jadi
 //! plat berwarna rata-rata), bentuk/port/LED tetap. Sesudah digabung,
-//! entity anak dan handle scene dibuang sehingga tekstur model ikut
-//! terlepas dari GPU.
+//! entity anak asli disembunyikan tetapi handle scene/materialnya
+//! dipertahankan: membuangnya membebaskan ratusan descriptor set
+//! Vulkan, dan driver Mali-G52 membalas alokasi berikutnya dengan
+//! VK_ERROR_FRAGMENTED_POOL (panic wgpu-hal descriptor.rs:208,
+//! terbukti dari screenshot crash pengguna sesudah merge 16 akar).
+//! Tekstur asli tetap di GPU (sudah dikecilkan script optimasi),
+//! ditukar dengan pool descriptor yang tidak terfragmentasi.
 //!
 //! Hasil: ~65 akar model ter-spawn (NOC + rack + perusahaan + kantor)
 //! turun dari ~989 primitive menjadi 65 draw call; yang terlihat di
@@ -480,22 +485,23 @@ pub fn merge_static_models(
         };
         let primitive_count = merge_input.len();
         let merged_handle = meshes.add(merged);
-        // Buang hierarki scene asli + handle scene agar mesh,
-        // material, dan tekstur model terlepas dari GPU.
+        // Sembunyikan hierarki scene asli, JANGAN despawn dan
+        // jangan buang handle scene: despawn membebaskan descriptor
+        // set material/tekstur tiap primitive, memfragmentasi pool
+        // Vulkan Mali-G52 sampai alokasi berikutnya panic
+        // VK_ERROR_FRAGMENTED_POOL di wgpu-hal. Anak tersembunyi
+        // tidak digambar (draw call tetap 1), descriptor-nya tetap
+        // teralokasi stabil selama sesi.
         if let Ok(direct) = children.get(root) {
             for child in direct.iter() {
-                commands.entity(child).despawn();
+                commands.entity(child).insert(Visibility::Hidden);
             }
         }
-        commands
-            .entity(root)
-            .remove::<WorldAssetRoot>()
-            .insert(MergedStatic)
-            .with_child((
-                Mesh3d(merged_handle),
-                MeshMaterial3d(material.clone()),
-                Transform::IDENTITY,
-            ));
+        commands.entity(root).insert(MergedStatic).with_child((
+            Mesh3d(merged_handle),
+            MeshMaterial3d(material.clone()),
+            Transform::IDENTITY,
+        ));
         merged_this_frame += 1;
         stats.roots += 1;
         if let Some(dir) = &dir {
