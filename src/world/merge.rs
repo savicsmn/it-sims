@@ -75,7 +75,10 @@ pub struct DeferredModel(pub String);
 /// Jeda antar load model tertunda. Mode aman lebih lambat agar
 /// decode PNG + upload GPU satu model selesai sebelum berikutnya.
 pub const fn load_interval_secs(crash_safe_mode: bool) -> f32 {
-    if crash_safe_mode { 0.20 } else { 0.05 }
+    // Sesudah PR #18 game masih force close di Oppo A58: pacing
+    // load diperlambat lagi agar upload mesh/atlas satu model
+    // benar-benar selesai sebelum alokasi berikutnya.
+    if crash_safe_mode { 0.35 } else { 0.10 }
 }
 
 /// Penjadwal pacing load model tertunda.
@@ -254,14 +257,25 @@ pub fn load_deferred_models(
         if !inherited.is_some_and(|v| v.get()) {
             continue;
         }
-        if let Some(dir) = &dir {
-            crate::save::storage::write_breadcrumb(&dir.0, &format!("memuat model {}", model.0));
-        }
-        let merged = if settings.graphics == GraphicsPreset::High {
-            None
-        } else {
+        // Pertahanan berlapis: GPU kelas bawah / mode aman tidak
+        // PERNAH memuat scene glTF asli, apa pun preset tersimpan.
+        // Bukti screenshot: tahap memuat models/kursi-noc.gltf
+        // berarti preset Tinggi tersimpan lolos auto-preset lama.
+        let merged = if settings.merged_models_only() {
             merged_model_path(&model.0)
+        } else {
+            None
         };
+        if let Some(dir) = &dir {
+            let stage = match &merged {
+                Some(path) => format!("memuat model gabungan {path}"),
+                None if settings.merged_models_only() => {
+                    format!("lewati glTF {} (GPU lemah/mode aman)", model.0)
+                }
+                None => format!("memuat glTF asli {} (preset Tinggi)", model.0),
+            };
+            crate::save::storage::write_breadcrumb(&dir.0, &stage);
+        }
         match merged {
             Some(path) => {
                 // Satu material bersama untuk semua model gabungan:
@@ -286,9 +300,16 @@ pub fn load_deferred_models(
                     MergedStatic,
                 ));
             }
-            None if settings.graphics == GraphicsPreset::Low => {
+            None if settings.graphics == GraphicsPreset::Low
+                || settings.crash_safe_mode
+                || settings.weak_gpu =>
+            {
                 // Hanya tangan PSX yang sampai sini di preset
-                // Rendah: jangan muat glTF sama sekali.
+                // ringan: jangan muat glTF sama sekali. Mode aman
+                // sesudah crash juga tidak memuatnya di Sedang:
+                // mesh skinned + tekstur + dua klip animasi adalah
+                // satu-satunya scene glTF yang tersisa di preset
+                // ringan sesudah atlas bersama PR #18.
                 commands
                     .entity(entity)
                     .remove::<DeferredModel>()

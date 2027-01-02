@@ -190,6 +190,7 @@ fn setup_world(
     catalog: Res<DeviceCatalog>,
     settings: Res<Settings>,
     led_mats: Res<LedMaterials>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
     // Ruang dan pencahayaan.
     noc_room::spawn_room(&mut commands, &mut meshes, &mut materials);
@@ -427,7 +428,14 @@ fn setup_world(
     // Texture target kamera 3D: ukuran fisik window x skala render preset.
     // Preset Rendah 0.75x (Bagian 14) benar-benar memperkecil resolusi 3D;
     // preset Sedang 0,85x, Tinggi 1,0x.
-    let (target_w, target_h) = scaled_render_size(1280, 720, settings.graphics.render_scale());
+    // Ukuran dari window fisik sejak awal: target 1280x720 yang
+    // langsung di-resize ke resolusi HP pada frame pertama adalah
+    // alokasi/bebas tekstur + descriptor yang tidak perlu.
+    let (win_w, win_h) = windows
+        .single()
+        .map(|w| (w.physical_width().max(1), w.physical_height().max(1)))
+        .unwrap_or((1280, 720));
+    let (target_w, target_h) = scaled_render_size(win_w, win_h, settings.graphics.render_scale());
     let target_image =
         Image::new_target_texture(target_w, target_h, TextureFormat::Rgba8UnormSrgb, None);
     let target_handle = images.add(target_image);
@@ -480,11 +488,9 @@ fn setup_world(
                 ..default()
             },
             RenderTarget::Image(target_handle.into()),
-            // FXAA preset Sedang (M7); diaktifkan/dimatikan SettingsPlugin.
-            bevy::anti_alias::fxaa::Fxaa {
-                enabled: settings.graphics.fxaa_enabled(),
-                ..default()
-            },
+            // Tanpa komponen FXAA: fxaa_enabled() selalu false di
+            // semua preset, komponen mati tetap bisa mengalokasi
+            // pipeline/pass fullscreen di driver HP lemah.
             PlayerRenderCamera,
             Transform::from_translation(noc_room::PLAYER_START).looking_to(Vec3::NEG_Z, Vec3::Y),
             Player {

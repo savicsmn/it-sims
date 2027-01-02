@@ -291,7 +291,7 @@ fn pacing_load_mode_aman_lebih_lambat() {
     let mut pacer = LoadPacer::default();
     assert!(pacer.try_acquire(0.016, true));
     assert!(!pacer.try_acquire(0.016, true));
-    assert!(pacer.try_acquire(0.25, true));
+    assert!(pacer.try_acquire(0.40, true));
 }
 
 #[test]

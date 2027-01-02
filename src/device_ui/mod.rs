@@ -2053,26 +2053,19 @@ struct PreloadedIcons {
 }
 
 fn preload_icons(asset_server: Res<AssetServer>, mut preloaded: ResMut<PreloadedIcons>) {
-    const ICONS: [&str; 19] = [
+    // Hanya logo + ikon desktop: 19 PNG bersamaan saat startup
+    // adalah decode+upload tekstur beruntun sebelum layar pertama
+    // di HP lemah. Ikon toolbar Krom dimuat malas saat Krom dibuka
+    // (asset_server.load di spawn-nya, ter-cache sesudahnya).
+    const ICONS: [&str; 8] = [
         "icons/logo-it-sims.png",
         "icons/makrobox.png",
         "icons/tepiomada.png",
         "icons/wahwei-olt.png",
         "icons/zetia-olt.png",
-        "icons/fokushis-olt.png",
-        "icons/esgeku-olt.png",
         "icons/krom.png",
         "icons/terminal.png",
         "icons/store.png",
-        "icons/krom-back.png",
-        "icons/krom-forward.png",
-        "icons/krom-reload.png",
-        "icons/krom-home.png",
-        "icons/krom-plus.png",
-        "icons/krom-close.png",
-        "icons/krom-menu.png",
-        "icons/krom-star.png",
-        "icons/krom-search.png",
     ];
     preloaded.handles = ICONS.iter().map(|path| asset_server.load(*path)).collect();
 }
