@@ -768,8 +768,15 @@ impl DeviceConfigForm {
                 ),
             }
         }
-        if let Ok(vlan) = self.vlan.trim().parse::<u16>() {
-            iface.vlan = vlan;
+        if !self.vlan.trim().is_empty() {
+            match self.vlan.trim().parse::<u16>() {
+                Ok(vlan) if (1..=4094).contains(&vlan) => iface.vlan = vlan,
+                _ => parse_issues.push(
+                    ValidationIssue::new(ValidationCode::VlanMatch, "vlan")
+                        .for_node(&self.node_id)
+                        .with_param("value", self.vlan.trim()),
+                ),
+            }
         }
         iface.mode = if self.mode_trunk {
             PortMode::Trunk
@@ -777,11 +784,18 @@ impl DeviceConfigForm {
             PortMode::Access
         };
         if !self.allowed_vlans.trim().is_empty() {
-            iface.allowed_vlans = self
-                .allowed_vlans
-                .split(',')
-                .filter_map(|s| s.trim().parse::<u16>().ok())
-                .collect();
+            let mut allowed = Vec::new();
+            for part in self.allowed_vlans.split(',') {
+                match part.trim().parse::<u16>() {
+                    Ok(vlan) if (1..=4094).contains(&vlan) => allowed.push(vlan),
+                    _ => parse_issues.push(
+                        ValidationIssue::new(ValidationCode::VlanMatch, "allowed_vlans")
+                            .for_node(&self.node_id)
+                            .with_param("value", part.trim()),
+                    ),
+                }
+            }
+            iface.allowed_vlans = allowed;
         }
         if !self.dhcp_start.trim().is_empty()
             && !self.dhcp_end.trim().is_empty()
@@ -813,26 +827,58 @@ impl DeviceConfigForm {
                 next_hop: nh,
             }];
         }
-        if let Ok(mbps) = self.qos_guaranteed_mbps.trim().parse::<u32>()
-            && let Some(first) = iface.qos.first_mut()
-        {
-            first.guaranteed_mbps = mbps;
+        if !self.qos_guaranteed_mbps.trim().is_empty() {
+            match self.qos_guaranteed_mbps.trim().parse::<u32>() {
+                Ok(mbps) => {
+                    if let Some(first) = iface.qos.first_mut() {
+                        first.guaranteed_mbps = mbps;
+                    }
+                }
+                Err(_) => parse_issues.push(
+                    ValidationIssue::new(ValidationCode::QosLimit, "qos")
+                        .for_node(&self.node_id)
+                        .with_param("value", self.qos_guaranteed_mbps.trim()),
+                ),
+            }
         }
         if let Some(ap) = iface.ap.as_mut() {
             if !self.ap_ssid.trim().is_empty() {
                 ap.ssid = self.ap_ssid.trim().to_string();
             }
-            if let Ok(ch) = self.ap_channel.trim().parse::<u8>() {
-                ap.channel = ch;
+            if !self.ap_channel.trim().is_empty() {
+                match self.ap_channel.trim().parse::<u8>() {
+                    Ok(ch) if (1..=14).contains(&ch) => ap.channel = ch,
+                    _ => parse_issues.push(
+                        ValidationIssue::new(ValidationCode::ApChannel, "ap_channel")
+                            .for_node(&self.node_id)
+                            .with_param("value", self.ap_channel.trim()),
+                    ),
+                }
             }
-            if let Ok(pwr) = self.ap_power_dbm.trim().parse::<u8>() {
-                ap.power_dbm = pwr;
+            if !self.ap_power_dbm.trim().is_empty() {
+                match self.ap_power_dbm.trim().parse::<u8>() {
+                    Ok(pwr) if pwr <= 30 => ap.power_dbm = pwr,
+                    _ => parse_issues.push(
+                        ValidationIssue::new(ValidationCode::ApChannel, "ap_power")
+                            .for_node(&self.node_id)
+                            .with_param("value", self.ap_power_dbm.trim()),
+                    ),
+                }
             }
         }
-        if let Some(pon) = iface.pon_profile.as_mut()
-            && let Ok(db) = self.pon_max_attenuation_db.trim().parse::<f32>()
-        {
-            pon.max_attenuation_db = db;
+        if !self.pon_max_attenuation_db.trim().is_empty() {
+            match self.pon_max_attenuation_db.trim().parse::<f32>() {
+                Ok(db) if (0.0..=60.0).contains(&db) => {
+                    if let Some(pon) = iface.pon_profile.as_mut() {
+                        pon.max_attenuation_db = db;
+                    }
+                }
+                _ => parse_issues.push(
+                    ValidationIssue::new(ValidationCode::FiberAttenuation, "pon")
+                        .for_node(&self.node_id)
+                        .with_param("value", self.pon_max_attenuation_db.trim()),
+                ),
+            }
         }
 
         if !parse_issues.is_empty() {

@@ -3,6 +3,8 @@
 //! Data ditanam saat kompilasi agar katalog selalu tersedia offline, termasuk
 //! di APK. Nama file glTF tidak diubah: `models/{id}.gltf#Scene0`.
 
+use std::sync::OnceLock;
+
 use bevy::prelude::Resource;
 use serde::Deserialize;
 
@@ -53,9 +55,19 @@ impl DeviceCatalog {
         ron::from_str(DEVICES_RON).map_err(|err| err.to_string())
     }
 
-    /// Katalog untuk plugin; data dianggap konstan dan sudah diuji.
-    pub fn load_or_panic() -> Self {
-        Self::embedded().expect("assets/data/devices.ron harus valid")
+    /// Katalog untuk plugin. Data tertanam rusak tidak boleh
+    /// mem-panic startup: error dicatat keras di log dan katalog
+    /// kosong dipakai (require jatuh ke perangkat fallback).
+    pub fn load_or_fallback() -> Self {
+        match Self::embedded() {
+            Ok(catalog) => catalog,
+            Err(err) => {
+                eprintln!("[it-sims] ERROR katalog perangkat rusak: {err}");
+                Self {
+                    devices: Vec::new(),
+                }
+            }
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&DeviceSpec> {
@@ -63,8 +75,28 @@ impl DeviceCatalog {
     }
 
     pub fn require(&self, id: &str) -> &DeviceSpec {
-        self.get(id)
-            .unwrap_or_else(|| panic!("katalog tidak punya perangkat {id}"))
+        if let Some(spec) = self.get(id) {
+            return spec;
+        }
+        eprintln!("[it-sims] ERROR katalog tidak punya perangkat {id}; memakai fallback");
+        if let Some(first) = self.devices.first() {
+            return first;
+        }
+        static FALLBACK: OnceLock<DeviceSpec> = OnceLock::new();
+        FALLBACK.get_or_init(|| DeviceSpec {
+            id: "router-carrier".to_string(),
+            brand: "MakroTrik".to_string(),
+            model: "Fallback".to_string(),
+            tier: "fallback".to_string(),
+            category: "router".to_string(),
+            ports: 1,
+            throughput_mbps: 100,
+            max_clients: 1,
+            pon_ports: 0,
+            price: 0,
+            power_watts: 1,
+            features: Vec::new(),
+        })
     }
 
     pub fn len(&self) -> usize {

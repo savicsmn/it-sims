@@ -42,7 +42,7 @@
 //! runtime di bawah hanya tersisa untuk perpindahan preset
 //! Tinggi -> ringan di tengah sesi.
 
-use bevy::asset::{AssetLoader, LoadContext, RenderAssetUsages, io::Reader};
+use bevy::asset::{AssetLoader, AsyncReadExt, LoadContext, RenderAssetUsages, io::Reader};
 use bevy::math::Affine3A;
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
@@ -141,8 +141,18 @@ impl AssetLoader for MergedMeshLoader {
         _settings: &(),
         _load_context: &mut LoadContext<'_>,
     ) -> Result<Mesh, std::io::Error> {
+        // Baca berbatas: file rusak/terganti raksasa tidak boleh
+        // dialokasi utuh sebelum header sempat dicek (OOM).
+        let max_bytes = 16 + MAX_MERGED_VERTICES * 48 + MAX_MERGED_VERTICES * 3 * 4;
         let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes).await?;
+        let mut limited = reader.take(max_bytes as u64 + 1);
+        limited.read_to_end(&mut bytes).await?;
+        if bytes.len() > max_bytes {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                ".mergedbin melebihi ukuran maksimum",
+            ));
+        }
         parse_merged_mesh(&bytes)
     }
 
@@ -154,26 +164,48 @@ impl AssetLoader for MergedMeshLoader {
 /// Parse format .mergedbin v2 (lihat scripts/buat_model_gabungan.py).
 pub fn parse_merged_mesh(bytes: &[u8]) -> Result<Mesh, std::io::Error> {
     let err = |msg: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, msg.to_string());
-    if bytes.len() < 16 || &bytes[0..4] != b"ITSM" {
+    if bytes.len() < 16 || bytes.get(0..4) != Some(b"ITSM".as_slice()) {
         return Err(err("magic .mergedbin salah"));
     }
-    let u32_at = |off: usize| u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap());
+    let u32_at = |off: usize| {
+        bytes
+            .get(off..off + 4)
+            .and_then(|chunk| chunk.try_into().ok())
+            .map_or(0, u32::from_le_bytes)
+    };
     if u32_at(4) != 2 {
         return Err(err("versi .mergedbin tidak didukung"));
     }
     let vertex_count = u32_at(8) as usize;
     let index_count = u32_at(12) as usize;
     // Batas waras: model terbesar katalog ~36 ribu vertex.
-    if vertex_count == 0 || vertex_count > MAX_MERGED_VERTICES || index_count == 0 {
+    if vertex_count == 0
+        || vertex_count > MAX_MERGED_VERTICES
+        || index_count == 0
+        || index_count > MAX_MERGED_VERTICES * 3
+        || index_count % 3 != 0
+    {
         return Err(err("ukuran .mergedbin tidak masuk akal"));
     }
-    let expected = 16 + vertex_count * (12 + 12 + 16 + 8) + index_count * 4;
+    let Some(expected) = vertex_count
+        .checked_mul(12 + 12 + 16 + 8)
+        .and_then(|verts| {
+            index_count
+                .checked_mul(4)
+                .and_then(|idx| verts.checked_add(idx))
+        })
+        .and_then(|body| body.checked_add(16))
+    else {
+        return Err(err("ukuran .mergedbin overflow"));
+    };
     if bytes.len() != expected {
         return Err(err("panjang .mergedbin tidak cocok header"));
     }
     let mut off = 16;
     let mut take_f32 = |n: usize| -> Vec<f32> {
-        let vals: Vec<f32> = bytes[off..off + n * 4]
+        let vals: Vec<f32> = bytes
+            .get(off..off + n * 4)
+            .unwrap_or(&[])
             .as_chunks::<4>()
             .0
             .iter()
@@ -195,10 +227,15 @@ pub fn parse_merged_mesh(bytes: &[u8]) -> Result<Mesh, std::io::Error> {
     {
         return Err(err("geometri .mergedbin non-finite"));
     }
+    if pos.iter().any(|v| v.abs() > 1_000.0) || col.iter().any(|v| !(0.0..=1.0).contains(v)) {
+        return Err(err("posisi/warna .mergedbin di luar rentang"));
+    }
     if uv.iter().any(|v| !(0.0..=1.0).contains(v)) {
         return Err(err("UV .mergedbin di luar atlas"));
     }
-    let indices: Vec<u32> = bytes[off..]
+    let indices: Vec<u32> = bytes
+        .get(off..)
+        .unwrap_or(&[])
         .as_chunks::<4>()
         .0
         .iter()
@@ -294,11 +331,14 @@ pub fn load_deferred_models(
                         })
                     })
                     .clone();
-                commands.entity(entity).remove::<DeferredModel>().insert((
-                    Mesh3d(asset_server.load(path)),
-                    MeshMaterial3d(material),
-                    MergedStatic,
-                ));
+                commands
+                    .entity(entity)
+                    .remove::<DeferredModel>()
+                    .try_insert((
+                        Mesh3d(asset_server.load(path)),
+                        MeshMaterial3d(material),
+                        MergedStatic,
+                    ));
             }
             None if settings.graphics == GraphicsPreset::Low
                 || settings.crash_safe_mode
@@ -313,13 +353,13 @@ pub fn load_deferred_models(
                 commands
                     .entity(entity)
                     .remove::<DeferredModel>()
-                    .insert(MergedStatic);
+                    .try_insert(MergedStatic);
             }
             None => {
                 commands
                     .entity(entity)
                     .remove::<DeferredModel>()
-                    .insert(WorldAssetRoot(asset_server.load(model.0.clone())));
+                    .try_insert(WorldAssetRoot(asset_server.load(model.0.clone())));
             }
         }
         break; // Satu model per jeda.
@@ -402,7 +442,10 @@ pub fn merge_parts(parts: &[MergePart<'_>]) -> Option<Mesh> {
         // Geometri/transform rusak (NaN/inf, indeks di luar
         // rentang) dilewati utuh: mesh NaN bisa membuat driver
         // Mali crash, bukan sekadar gambar salah.
-        if positions.len() + src_pos.len() > MAX_MERGED_VERTICES
+        if positions
+            .len()
+            .checked_add(src_pos.len())
+            .is_none_or(|total| total > MAX_MERGED_VERTICES)
             || !part.transform.matrix3.is_finite()
             || !part.transform.translation.is_finite()
             || src_pos.iter().any(|p| !p.iter().all(|v| v.is_finite()))
@@ -476,7 +519,7 @@ pub fn merge_parts(parts: &[MergePart<'_>]) -> Option<Mesh> {
 pub fn average_texture_color(image: &Image) -> Option<[f32; 4]> {
     let data = image.data.as_ref()?;
     let pixels = (image.width() as usize).checked_mul(image.height() as usize)?;
-    if pixels == 0 || data.len() < pixels * 4 {
+    if pixels == 0 || data.len() < pixels.checked_mul(4)? {
         return None;
     }
     // Sampel maks ~4096 piksel agar startup tidak berat.
@@ -485,10 +528,11 @@ pub fn average_texture_color(image: &Image) -> Option<[f32; 4]> {
     let mut i = 0usize;
     while i < pixels {
         let o = i * 4;
-        if data[o + 3] > 32 {
-            r += f64::from(data[o]);
-            g += f64::from(data[o + 1]);
-            b += f64::from(data[o + 2]);
+        let Some(px) = data.get(o..o + 4) else { break };
+        if px[3] > 32 {
+            r += f64::from(px[0]);
+            g += f64::from(px[1]);
+            b += f64::from(px[2]);
             count += 1.0;
         }
         i += stride;
@@ -609,7 +653,7 @@ pub fn merge_static_models(
                     "scene model gagal termuat, dilewati: {:?}",
                     scene_root.0.path()
                 );
-                commands.entity(root).insert(MergedStatic);
+                commands.entity(root).try_insert(MergedStatic);
                 continue;
             }
             Some(bevy::asset::LoadState::Loading) => continue,
@@ -631,7 +675,7 @@ pub fn merge_static_models(
             continue; // Scene belum termuat; coba frame berikutnya.
         }
         if descendants.iter().any(|e| skinned.contains(*e)) {
-            commands.entity(root).insert(MergedStatic);
+            commands.entity(root).try_insert(MergedStatic);
             continue;
         }
         let root_inverse = root_global.affine().inverse();
@@ -685,7 +729,7 @@ pub fn merge_static_models(
             // Geometri tidak bisa digabung (rusak/terlalu besar):
             // biarkan model asli tampil, jangan coba lagi tiap frame.
             warn!("model tidak bisa digabung, dibiarkan apa adanya");
-            commands.entity(root).insert(MergedStatic);
+            commands.entity(root).try_insert(MergedStatic);
             continue;
         };
         let primitive_count = merge_input.len();
@@ -699,10 +743,10 @@ pub fn merge_static_models(
         // teralokasi stabil selama sesi.
         if let Ok(direct) = children.get(root) {
             for child in direct.iter() {
-                commands.entity(child).insert(Visibility::Hidden);
+                commands.entity(child).try_insert(Visibility::Hidden);
             }
         }
-        commands.entity(root).insert(MergedStatic).with_child((
+        commands.entity(root).try_insert(MergedStatic).with_child((
             Mesh3d(merged_handle),
             MeshMaterial3d(material.clone()),
             Transform::IDENTITY,

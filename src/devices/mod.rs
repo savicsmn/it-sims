@@ -14,7 +14,7 @@ pub struct DevicesPlugin;
 
 impl Plugin for DevicesPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(DeviceCatalog::load_or_panic())
+        app.insert_resource(DeviceCatalog::load_or_fallback())
             .init_resource::<NetworkStatus>()
             .add_systems(Startup, led::prepare_led_materials)
             .add_systems(Update, led::update_led_colors);

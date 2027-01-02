@@ -68,5 +68,6 @@ pub fn kepala_tier(rank: &str, xp: u32) -> Option<u32> {
 
 /// XP target tingkat penguasaan Kepala berikutnya.
 pub fn next_kepala_tier_xp(rank: &str, xp: u32) -> Option<u32> {
-    kepala_tier(rank, xp).map(|tier| PROMOTION_XP[2] + tier * KEPALA_TIER_XP_STEP)
+    kepala_tier(rank, xp)
+        .map(|tier| PROMOTION_XP[2].saturating_add(tier.saturating_mul(KEPALA_TIER_XP_STEP)))
 }

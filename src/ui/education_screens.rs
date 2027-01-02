@@ -702,7 +702,7 @@ fn spawn_module(
                 label_button(
                     cells,
                     UiAction::EduQuizAnswer(display_index),
-                    locale.t(question.options[*original]),
+                    locale.t(question.options.get(*original).copied().unwrap_or("")),
                 );
             }
         });
@@ -1009,7 +1009,7 @@ fn spawn_minigame(panel: &mut ChildSpawnerCommands, locale: &Locale, screen: &Ed
             let placed: Vec<String> = game
                 .placed
                 .iter()
-                .map(|color| locale.t(T568B_KEYS[*color]))
+                .map(|color| locale.t(T568B_KEYS.get(*color).copied().unwrap_or("")))
                 .collect();
             text(
                 panel,
@@ -1035,7 +1035,7 @@ fn spawn_minigame(panel: &mut ChildSpawnerCommands, locale: &Locale, screen: &Ed
                     let label = match kind {
                         0 => locale.t(&format!("minigame.fiber.step.{step_index}")),
                         1 => locale.t(&format!("minigame.sfp.step.{step_index}")),
-                        2 => locale.t(T568B_KEYS[*step_index]),
+                        2 => locale.t(T568B_KEYS.get(*step_index).copied().unwrap_or("")),
                         _ => locale.t(&format!("minigame.psu.step.{step_index}")),
                     };
                     label_button(cells, UiAction::MinigameStep(*step_index), label);

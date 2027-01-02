@@ -144,15 +144,83 @@ pub fn migrate_value(value: Value) -> Result<SaveData, MigrateError> {
 /// (mis. suntingan manual), petakan tingkat jabatan ke jalur yang dipilih
 /// dan perusahaan ke perusahaan awal jalur itu, tanpa mengubah progres.
 fn normalize_path(data: &mut SaveData) {
-    // Nilai suntingan/rusak dijepit ke rentang aman, progres tidak dihapus.
+    // Nilai suntingan/rusak dijepit ke rentang aman, progres tidak
+    // dihapus. Batas ini mencegah overflow aritmetika, alokasi
+    // vektor raksasa, dan string UI tak berujung dari save rusak.
     data.reputation = data.reputation.clamp(0, 100);
-    data.day = data.day.max(1);
+    data.day = data.day.clamp(1, 100_000);
+    data.xp = data.xp.min(10_000_000);
+    data.money = data.money.min(1_000_000_000);
+    data.budget_balance = data.budget_balance.min(1_000_000_000);
+    data.budget_spent = data.budget_spent.min(1_000_000_000);
     data.salary_permille = data.salary_permille.clamp(100, 5000);
+    for value in [
+        &mut data.shifts_worked,
+        &mut data.incidents_resolved,
+        &mut data.fired_count,
+        &mut data.sandbox_xp_today,
+        &mut data.exam_attempts,
+        &mut data.company_transfers,
+        &mut data.live_customers_repaired,
+        &mut data.live_complaints,
+        &mut data.live_towers_restored,
+        &mut data.live_outages_handled,
+        &mut data.office_tickets_resolved,
+        &mut data.meetings_protected,
+        &mut data.meeting_drops,
+        &mut data.pages_printed,
+        &mut data.security_contained,
+    ] {
+        *value = (*value).min(1_000_000);
+    }
+    data.sandbox_xp_day = data.sandbox_xp_day.min(100_000);
+    data.exam_cooldown_until_xp = data.exam_cooldown_until_xp.min(10_000_000);
+    for text in [
+        &mut data.name,
+        &mut data.company,
+        &mut data.rank,
+        &mut data.previous_company,
+        &mut data.competitor_company,
+    ] {
+        *text = text.chars().take(64).collect();
+    }
+    if data.task_history.len() > 500 {
+        let keep_from = data.task_history.len() - 500;
+        data.task_history.drain(..keep_from);
+    }
+    for entry in &mut data.task_history {
+        entry.definition_id = entry.definition_id.chars().take(64).collect();
+        entry.day = entry.day.min(100_000);
+    }
+    for list in [
+        &mut data.owned_tools,
+        &mut data.completed_curriculum_tasks,
+        &mut data.minigames_done,
+        &mut data.company_upgrades,
+        &mut data.owned_racks,
+    ] {
+        list.truncate(128);
+        for item in list.iter_mut() {
+            *item = item.chars().take(64).collect();
+        }
+    }
+    data.rack_slots.truncate(6);
+    data.rack_placements.truncate(32);
+    for item in &mut data.rack_placements {
+        *item = item.chars().take(64).collect();
+    }
+    data.completed_quizzes.retain(|module| *module <= 10);
+    data.completed_quizzes.sort_unstable();
+    data.completed_quizzes.dedup();
     let level = crate::career::promotion::rank_level(&data.rank) as usize;
     match data.path {
         CareerPath::OfficeIt => {
             if !crate::career::office::is_office_rank(&data.rank) {
-                data.rank = crate::career::office::OFFICE_RANKS[level].to_string();
+                data.rank = crate::career::office::OFFICE_RANKS
+                    .get(level)
+                    .copied()
+                    .unwrap_or(crate::career::office::OFFICE_RANKS[0])
+                    .to_string();
             }
             if !crate::career::office::is_office_company(&data.company) {
                 data.company = crate::career::office::DEFAULT_OFFICE_COMPANY.to_string();
@@ -160,7 +228,11 @@ fn normalize_path(data: &mut SaveData) {
         }
         CareerPath::Noc => {
             if crate::career::office::is_office_rank(&data.rank) {
-                data.rank = crate::career::promotion::RANKS[level].to_string();
+                data.rank = crate::career::promotion::RANKS
+                    .get(level)
+                    .copied()
+                    .unwrap_or(crate::career::promotion::RANKS[0])
+                    .to_string();
             }
             if crate::career::office::is_office_company(&data.company) {
                 data.company = "local_isp".to_string();

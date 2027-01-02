@@ -393,10 +393,10 @@ pub fn ping(state: &NetworkState, src_id: &str, dst_ip: Ipv4Addr) -> PingResult 
         };
     };
 
-    let Some(src_iface) = src_node
+    let Some((src_iface, src_cidr)) = src_node
         .interfaces
         .iter()
-        .find(|i| i.enabled && i.ip.is_some())
+        .find_map(|i| i.enabled.then_some(i.ip).flatten().map(|ip| (i, ip)))
     else {
         return PingResult {
             ok: false,
@@ -408,7 +408,6 @@ pub fn ping(state: &NetworkState, src_id: &str, dst_ip: Ipv4Addr) -> PingResult 
             reason: Some(PingFailReason::NoInterface),
         };
     };
-    let src_cidr = src_iface.ip.expect("checked is_some");
 
     if has_ip_conflict_for(state, src_node) {
         return PingResult {

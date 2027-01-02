@@ -133,7 +133,11 @@ pub fn start_exam(data: &SaveData, seed: u64) -> Result<ExamSession, ExamError> 
                 .filter(|a| *a != def.action)
                 .collect();
             shuffle(&mut wrong, &mut state);
-            let mut choices = [def.action, wrong[0], wrong[1]];
+            let mut choices = [
+                def.action,
+                wrong.first().copied().unwrap_or(def.action),
+                wrong.get(1).copied().unwrap_or(def.action),
+            ];
             shuffle(&mut choices, &mut state);
             let correct = choices.iter().position(|a| *a == def.action).unwrap_or(0);
             ExamChallenge {

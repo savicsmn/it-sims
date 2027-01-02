@@ -46,6 +46,16 @@ impl Ipv4Cidr {
         Ok(Self { addr, prefix })
     }
 
+    /// Konstruktor konstanta internal tanpa panic: prefix di
+    /// luar 0..=32 dijepit. Input pemain tetap lewat `new`/parse
+    /// agar error validasinya tidak ditelan.
+    pub const fn new_clamped(addr: Ipv4Addr, prefix: u8) -> Self {
+        Self {
+            addr,
+            prefix: if prefix > 32 { 32 } else { prefix },
+        }
+    }
+
     pub const fn addr(self) -> Ipv4Addr {
         self.addr
     }
@@ -133,7 +143,7 @@ pub const INTRANET_HOST: &str = "intranet.sims";
 pub const INTRANET_IP: Ipv4Addr = Ipv4Addr::new(10, 77, 3, 10);
 
 pub fn upstream_cidr() -> Ipv4Cidr {
-    Ipv4Cidr::new(UPSTREAM_GATEWAY, 24).expect("subnet hulu selalu valid")
+    Ipv4Cidr::new_clamped(UPSTREAM_GATEWAY, 24)
 }
 
 /// Konfigurasi router tepi ringkas (kompatibilitas M1).
@@ -157,7 +167,7 @@ impl RouterConfig {
     /// Config sehat: LAN `10.77.3.1/24`, DNS server lokal.
     pub fn healthy() -> Self {
         Self {
-            lan: Ipv4Cidr::new(Ipv4Addr::new(10, 77, 3, 1), 24).expect("konstanta valid"),
+            lan: Ipv4Cidr::new_clamped(Ipv4Addr::new(10, 77, 3, 1), 24),
             gateway: UPSTREAM_GATEWAY,
             dns: LOCAL_DNS,
         }
@@ -694,7 +704,7 @@ impl NetworkState {
             .insert("portal.sims".into(), Ipv4Addr::new(198, 51, 100, 10));
         internet.interfaces.push(
             InterfaceConfig::new("uplink0")
-                .with_ip(Ipv4Cidr::new(PUBLIC_DNS, 24).expect("valid"))
+                .with_ip(Ipv4Cidr::new_clamped(PUBLIC_DNS, 24))
                 .with_vlan(1),
         );
         state.nodes.push(internet);
@@ -710,12 +720,12 @@ impl NetworkState {
         };
         backbone.interfaces.push(
             InterfaceConfig::new("ge-0/0/1")
-                .with_ip(Ipv4Cidr::new(UPSTREAM_GATEWAY, 24).expect("valid"))
+                .with_ip(Ipv4Cidr::new_clamped(UPSTREAM_GATEWAY, 24))
                 .with_vlan(1),
         );
         backbone.interfaces.push(
             InterfaceConfig::new("ge-0/0/2")
-                .with_ip(Ipv4Cidr::new(Ipv4Addr::new(198, 51, 100, 1), 24).expect("valid"))
+                .with_ip(Ipv4Cidr::new_clamped(Ipv4Addr::new(198, 51, 100, 1), 24))
                 .with_vlan(1),
         );
         state.nodes.push(backbone);
@@ -731,11 +741,11 @@ impl NetworkState {
             max_throughput_mbps: 10_000,
         };
         let mut wan = InterfaceConfig::new("ether1-wan")
-            .with_ip(Ipv4Cidr::new(Ipv4Addr::new(100, 64, 0, 2), 24).expect("valid"))
+            .with_ip(Ipv4Cidr::new_clamped(Ipv4Addr::new(100, 64, 0, 2), 24))
             .with_gateway(UPSTREAM_GATEWAY)
             .with_nat(true);
         wan.routes.push(StaticRoute {
-            destination: Ipv4Cidr::new(Ipv4Addr::new(0, 0, 0, 0), 0).expect("valid"),
+            destination: Ipv4Cidr::new_clamped(Ipv4Addr::new(0, 0, 0, 0), 0),
             next_hop: UPSTREAM_GATEWAY,
         });
         wan.qos.push(QosClass {
@@ -751,7 +761,7 @@ impl NetworkState {
         router.interfaces.push(wan);
 
         let mut lan = InterfaceConfig::new("ether2-lan")
-            .with_ip(Ipv4Cidr::new(Ipv4Addr::new(10, 77, 3, 1), 24).expect("valid"))
+            .with_ip(Ipv4Cidr::new_clamped(Ipv4Addr::new(10, 77, 3, 1), 24))
             .with_vlan(100)
             .with_mode(PortMode::Trunk)
             .with_allowed_vlans(vec![100, 200])
@@ -806,7 +816,7 @@ impl NetworkState {
             .insert("portal.sims".into(), Ipv4Addr::new(198, 51, 100, 10));
         dns.interfaces.push(
             InterfaceConfig::new("eth0")
-                .with_ip(Ipv4Cidr::new(LOCAL_DNS, 24).expect("valid"))
+                .with_ip(Ipv4Cidr::new_clamped(LOCAL_DNS, 24))
                 .with_vlan(100)
                 .with_gateway(Ipv4Addr::new(10, 77, 3, 1)),
         );
@@ -873,7 +883,7 @@ impl NetworkState {
         client.pos_y = 0.25;
         client.interfaces.push(
             InterfaceConfig::new("eth0")
-                .with_ip(Ipv4Cidr::new(Ipv4Addr::new(10, 77, 3, 20), 24).expect("valid"))
+                .with_ip(Ipv4Cidr::new_clamped(Ipv4Addr::new(10, 77, 3, 20), 24))
                 .with_vlan(100)
                 .with_mode(PortMode::Access)
                 .with_gateway(Ipv4Addr::new(10, 77, 3, 1))

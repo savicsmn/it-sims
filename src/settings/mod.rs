@@ -335,6 +335,36 @@ impl Settings {
         self.graphics != GraphicsPreset::High || self.weak_gpu || self.crash_safe_mode
     }
 
+    /// Texture target render 3D tetap seumur sesi: tidak pernah
+    /// di-resize, resolusi dinamis tidak berlaku.
+    ///
+    /// Bukti screenshot crash sesudah PR #20: tahap "resize
+    /// render target 304x216 -> 720x324" + panic descriptor
+    /// Vulkan yang sama. Resize `Image` membebaskan tekstur +
+    /// depth + descriptor set lama lalu mengalokasi baru;
+    /// di driver Mali-G52 alokasi sesudah pembebasan itu
+    /// membalas `VK_ERROR_FRAGMENTED_POOL` dan wgpu panic.
+    /// Rem jeda/stabil tidak cukup: satu resize saja sudah
+    /// bisa jadi pemicunya. Jadi di GPU kelas bawah / mode
+    /// aman ukuran target dipilih sekali saat startup dari
+    /// skala preset dan tidak disentuh lagi; ganti preset
+    /// manual/auto-turun baru mengubah ukuran pada startup
+    /// berikutnya.
+    pub fn fixed_render_target(&self) -> bool {
+        self.weak_gpu || self.crash_safe_mode
+    }
+
+    /// Skala render efektif memperhitungkan target tetap:
+    /// jalur tetap memakai skala preset apa adanya, faktor
+    /// resolusi dinamis diabaikan.
+    pub fn effective_render_scale(&self, dynamic: &DynamicResolution) -> f32 {
+        if self.fixed_render_target() {
+            self.graphics.render_scale()
+        } else {
+            dynamic.effective_scale(self.graphics)
+        }
+    }
+
     pub fn bump_sensitivity(&mut self, delta: f32) {
         self.sensitivity = (self.sensitivity + delta).clamp(0.3, 2.0);
     }
@@ -383,11 +413,55 @@ pub struct WorldRenderTarget {
     pub image: Option<Handle<Image>>,
 }
 
-/// Ukuran texture target untuk skala render tertentu (minimal 1 piksel).
+/// Sisi panjang minimum texture target render 3D.
+pub const MIN_RENDER_TARGET_LONG_SIDE: u32 = 512;
+/// Sisi pendek minimum texture target render 3D.
+pub const MIN_RENDER_TARGET_SHORT_SIDE: u32 = 288;
+/// Sisi maksimum texture target; window rusak/transien tidak boleh
+/// meminta alokasi GPU raksasa.
+pub const MAX_RENDER_TARGET_SIDE: u32 = 8192;
+
+/// Ukuran texture target untuk skala render tertentu.
+///
+/// Skala tidak finite dijepit, ukuran dibatasi maksimum, dan
+/// hasil terlalu kecil dinaikkan proporsional sampai sisi
+/// panjang >= 512 dan sisi pendek >= 288. Bukti screenshot crash:
+/// target awal 304x216 (window Android transien sebelum
+/// fullscreen/orientasi stabil) lalu resize ke 720x324; target
+/// sekecil itu tidak masuk akal untuk game landscape dan hanya
+/// menambah churn alokasi tekstur/descriptor.
 pub fn scaled_render_size(width: u32, height: u32, scale: f32) -> (u32, u32) {
-    let w = ((width as f32) * scale).round().max(1.0) as u32;
-    let h = ((height as f32) * scale).round().max(1.0) as u32;
-    (w, h)
+    let scale = if scale.is_finite() {
+        scale.clamp(0.1, 1.0)
+    } else {
+        0.5
+    };
+    let mut w = ((width as f32) * scale)
+        .round()
+        .clamp(1.0, MAX_RENDER_TARGET_SIDE as f32);
+    let mut h = ((height as f32) * scale)
+        .round()
+        .clamp(1.0, MAX_RENDER_TARGET_SIDE as f32);
+    let long = w.max(h);
+    let short = w.min(h);
+    let grow = (MIN_RENDER_TARGET_LONG_SIDE as f32 / long)
+        .max(MIN_RENDER_TARGET_SHORT_SIDE as f32 / short)
+        .max(1.0);
+    w = (w * grow).round().clamp(1.0, MAX_RENDER_TARGET_SIDE as f32);
+    h = (h * grow).round().clamp(1.0, MAX_RENDER_TARGET_SIDE as f32);
+    (w as u32, h as u32)
+}
+
+/// Apakah ukuran fisik window cukup masuk akal untuk dijadikan
+/// dasar resize render target. Ukuran transien Android saat
+/// surface/activity dibuat ulang (mis. 608x432 sebelum fullscreen
+/// landscape stabil) diabaikan, bukan dikejar dengan resize.
+pub fn plausible_window_size(width: u32, height: u32) -> bool {
+    if width < 640 || height < 360 || width <= height {
+        return false;
+    }
+    let aspect = width as f32 / height as f32;
+    (1.2..=2.8).contains(&aspect) && u64::from(width) * u64::from(height) <= 8_294_400
 }
 
 /// Ukuran texture render 3D berdasarkan ukuran fisik window dan skala preset.
@@ -397,6 +471,29 @@ pub fn render_target_size(window: &Window, preset: GraphicsPreset) -> (u32, u32)
         window.physical_height(),
         preset.render_scale(),
     )
+}
+
+/// Ukuran texture target saat startup, dipilih sekali.
+///
+/// Window fisik yang masuk akal dipakai apa adanya. Bila window
+/// masih transien (Android sebelum fullscreen/orientasi stabil),
+/// jalur target tetap memakai asumsi layar HP 1920x1080 agar
+/// target awalnya masuk akal (Rendah 960x540, Sedang 1248x702)
+/// karena tidak akan pernah di-resize mengejar ukuran asli;
+/// jalur biasa memakai 1280x720 dan resize menyusul lewat
+/// gerbang stabil.
+pub fn initial_render_target_size(
+    window_physical: Option<(u32, u32)>,
+    settings: &Settings,
+) -> (u32, u32) {
+    let (win_w, win_h) = window_physical
+        .filter(|(w, h)| plausible_window_size(*w, *h))
+        .unwrap_or(if settings.fixed_render_target() {
+            (1920, 1080)
+        } else {
+            (1280, 720)
+        });
+    scaled_render_size(win_w, win_h, settings.graphics.render_scale())
 }
 
 /// Jeda minimum antar resize texture target render (detik).
@@ -436,6 +533,64 @@ pub fn render_target_resize_due(
     dw >= 0.08 || dh >= 0.08
 }
 
+/// Berapa lama ukuran kandidat harus stabil sebelum resize.
+pub const RENDER_TARGET_STABLE_SECS: f32 = 1.0;
+
+/// Gerbang resize render target: kandidat ukuran harus sama
+/// terus selama [`RENDER_TARGET_STABLE_SECS`], window fokus dan
+/// ukurannya masuk akal, baru resize boleh jalan (tetap tunduk
+/// rem jeda [`render_target_resize_due`]).
+///
+/// Ini mencegah resize saat Android membuat ulang surface/
+/// activity atau orientasi/fullscreen belum stabil: ukuran
+/// transien yang berubah-ubah tidak pernah mencapai stabil,
+/// jadi tidak ada alokasi/bebas tekstur+descriptor beruntun di
+/// tengah lifecycle recreation.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct RenderTargetResizeGate {
+    candidate: Option<(u32, u32)>,
+    candidate_since_secs: f32,
+    last_resize_secs: Option<f32>,
+}
+
+impl RenderTargetResizeGate {
+    pub fn observe(
+        &mut self,
+        old: (u32, u32),
+        new: (u32, u32),
+        window_physical: (u32, u32),
+        window_focused: bool,
+        now_secs: f32,
+    ) -> bool {
+        if !now_secs.is_finite() || old == new {
+            self.candidate = None;
+            return false;
+        }
+        if !window_focused || !plausible_window_size(window_physical.0, window_physical.1) {
+            self.candidate = None;
+            return false;
+        }
+        if self.candidate != Some(new) {
+            self.candidate = Some(new);
+            self.candidate_since_secs = now_secs;
+            return false;
+        }
+        if now_secs - self.candidate_since_secs < RENDER_TARGET_STABLE_SECS {
+            return false;
+        }
+        let secs_since = self
+            .last_resize_secs
+            .map(|last| now_secs - last)
+            .unwrap_or(f32::INFINITY);
+        if !render_target_resize_due(old, new, secs_since) {
+            return false;
+        }
+        self.candidate = None;
+        self.last_resize_secs = Some(now_secs);
+        true
+    }
+}
+
 /// Pasang/hapus texture target kamera 3D sesuai skala render preset.
 /// Saat skala < 1.0 (Rendah 0.75x), kamera 3D menggambar ke texture kecil dan
 /// node [`WorldPreview`] menampilkannya fullscreen. Saat skala 1.0, kamera 3D
@@ -452,7 +607,7 @@ pub fn apply_render_target(
     mut ui_cameras: Query<&mut Camera, (With<WorldUiCamera>, Without<PlayerRenderCamera>)>,
     time: Res<Time>,
     dir: Option<Res<DataDir>>,
-    mut last_resize_secs: Local<Option<f32>>,
+    mut resize_gate: Local<RenderTargetResizeGate>,
 ) {
     let Some(handle) = render_target.image.clone() else {
         return;
@@ -460,23 +615,36 @@ pub fn apply_render_target(
     let Ok(mut target) = cameras.single_mut() else {
         return;
     };
-    let scale = dynamic.effective_scale(settings.graphics);
+    let scale = settings.effective_render_scale(&dynamic);
     let scaled = scale < 1.0;
 
-    if scaled && let Ok(window) = windows.single() {
+    // GPU kelas bawah / mode aman: texture target tidak pernah
+    // di-resize seumur sesi. Satu resize saja membebaskan +
+    // mengalokasi ulang tekstur/depth/descriptor dan terbukti
+    // panic fragmentasi pool di Mali-G52 (screenshot tahap
+    // resize 304x216 -> 720x324 sesudah PR #20).
+    if scaled
+        && !settings.fixed_render_target()
+        && let Ok(window) = windows.single()
+    {
         let (width, height) =
             scaled_render_size(window.physical_width(), window.physical_height(), scale);
-        let old_size = images
+        let Some(old_size) = images
             .get(&handle)
             .map(|image| (image.width(), image.height()))
-            .unwrap_or((0, 0));
-        // Resize pertama sesi selalu boleh (ukuran awal salah);
-        // rem jeda hanya untuk resize berikutnya.
-        let secs_since = last_resize_secs
-            .map(|last| time.elapsed_secs() - last)
-            .unwrap_or(f32::INFINITY);
-        if render_target_resize_due(old_size, (width, height), secs_since)
-            && let Some(mut image) = images.get_mut(&handle)
+        else {
+            return;
+        };
+        // Kandidat harus stabil, window fokus, dan ukuran fisik
+        // masuk akal dulu; resize pertama sesi pun tidak boleh
+        // mengejar ukuran transien Android.
+        if resize_gate.observe(
+            old_size,
+            (width, height),
+            (window.physical_width(), window.physical_height()),
+            window.focused,
+            time.elapsed_secs(),
+        ) && let Some(mut image) = images.get_mut(&handle)
         {
             if let Some(dir) = &dir {
                 crate::save::storage::write_breadcrumb(
@@ -492,7 +660,6 @@ pub fn apply_render_target(
                 height,
                 depth_or_array_layers: 1,
             });
-            *last_resize_secs = Some(time.elapsed_secs());
         }
     }
 
@@ -731,7 +898,10 @@ fn dynamic_resolution_system(
     phase: Res<State<crate::states::ShiftPhase>>,
     mut dynamic: ResMut<DynamicResolution>,
 ) {
-    let active = crate::world::world_render_active(*state.get(), *phase.get());
+    // Target tetap (GPU lemah/mode aman): resolusi dinamis mati
+    // total, faktor tidak pernah berubah dan tidak dipakai.
+    let active = !settings.fixed_render_target()
+        && crate::world::world_render_active(*state.get(), *phase.get());
     dynamic.observe(time.delta_secs(), settings.graphics, active);
 }
 
@@ -814,7 +984,7 @@ fn startup_guard_system(
 }
 
 /// Muat pengaturan saat startup lalu selaraskan bahasa aktif.
-fn load_settings_startup(
+pub(crate) fn load_settings_startup(
     mut settings: ResMut<Settings>,
     mut locale: ResMut<Locale>,
     mut dynamic: ResMut<DynamicResolution>,
@@ -913,7 +1083,14 @@ pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Settings>()
+        // Ukuran shadow map awal langsung yang ringan: bawaan
+        // Bevy lebih besar, dan apply_graphics_settings frame
+        // pertama akan mengecilkan = alokasi ulang tekstur +
+        // descriptor sebelum shift mulai. Preset Tinggi (GPU
+        // kuat) tetap menaikkannya sekali lewat apply.
+        app.insert_resource(DirectionalLightShadowMap { size: 512 })
+            .insert_resource(PointLightShadowMap { size: 256 })
+            .init_resource::<Settings>()
             .init_resource::<AutoDowngrade>()
             .init_resource::<DynamicResolution>()
             .init_resource::<WorldRenderTarget>()

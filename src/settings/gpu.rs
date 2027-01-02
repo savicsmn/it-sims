@@ -66,12 +66,12 @@ pub fn classify_gpu(adapter_name: &str) -> GpuClass {
         return GpuClass::Mali;
     }
     if lower.contains("mali") {
-        // Kelas bawah persis: G31/G52/G57/G610/G615 (Helio G85 dan
+        // Kelas bawah persis: G31/G51/G52/G57/G610/G615 (Helio G85 dan
         // sekelasnya) bandwidth dan driver Vulkan-nya lemah.
         // G68/G76/G77/G78/G710 ke atas kelas menengah, jangan
         // dihukum preset Rendah hanya karena angkanya kecil.
         return match model_number(adapter_name, "mali-g") {
-            Some(31 | 52 | 57 | 610 | 615) => GpuClass::MaliLow,
+            Some(31 | 51 | 52 | 57 | 610 | 615) => GpuClass::MaliLow,
             Some(_) => GpuClass::Mali,
             None => GpuClass::MaliLow,
         };

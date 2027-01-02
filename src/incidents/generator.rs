@@ -8,7 +8,9 @@
 use bevy::prelude::Resource;
 
 use super::ActiveIncident;
-use super::definitions::{IncidentDefinition, definition, pool_for_company};
+use super::definitions::{
+    IncidentDefinition, definition, definition_or_fallback, pool_for_company,
+};
 use crate::career::company::company_by_id;
 use crate::network::model::wrong_dns_for_day;
 use crate::save::model::TaskHistoryEntry;
@@ -34,7 +36,7 @@ pub struct PlannedTask {
 
 impl PlannedTask {
     pub fn definition(&self) -> &'static IncidentDefinition {
-        definition(&self.definition_id).expect("definisi task terencana harus ada")
+        definition_or_fallback(&self.definition_id)
     }
 }
 
@@ -131,8 +133,8 @@ impl Rng {
         }
     }
 
-    fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
-        &items[self.below(items.len())]
+    fn pick<'a, T>(&mut self, items: &'a [T]) -> Option<&'a T> {
+        items.get(self.below(items.len()))
     }
 }
 
@@ -186,10 +188,22 @@ fn variables(rng: &mut Rng, company: &str) -> TaskVariables {
         return TaskVariables {
             subnet: format!("10.{}.{}.0/24", rng.below(200) + 10, rng.below(200) + 10),
             vlan: vlan_base + (rng.below(4) as u16) * 100,
-            tower: rng.pick(&OFFICE_ROOMS).to_string(),
-            customer: rng.pick(&EMPLOYEES).to_string(),
+            tower: rng
+                .pick(&OFFICE_ROOMS)
+                .copied()
+                .unwrap_or("Ruang Kerja 1")
+                .to_string(),
+            customer: rng
+                .pick(&EMPLOYEES)
+                .copied()
+                .unwrap_or("Karyawan-01")
+                .to_string(),
             device_id: match def {
-                Some(c) => rng.pick(c.device_ids).to_string(),
+                Some(c) => rng
+                    .pick(c.device_ids)
+                    .copied()
+                    .unwrap_or("switch-kantor")
+                    .to_string(),
                 None => "switch-kantor".to_string(),
             },
         };
@@ -205,11 +219,26 @@ fn variables(rng: &mut Rng, company: &str) -> TaskVariables {
     TaskVariables {
         subnet: format!("10.{}.{}.0/24", rng.below(200) + 10, rng.below(200) + 10),
         vlan: vlan_base + (rng.below(4) as u16) * 100,
-        tower: rng.pick(&towers).clone(),
-        customer: rng.pick(&CUSTOMERS).to_string(),
+        tower: rng
+            .pick(&towers)
+            .cloned()
+            .unwrap_or_else(|| "Tower A".to_string()),
+        customer: rng
+            .pick(&CUSTOMERS)
+            .copied()
+            .unwrap_or("Pelanggan-01")
+            .to_string(),
         device_id: match def {
-            Some(c) => rng.pick(c.device_ids).to_string(),
-            None => rng.pick(&DEVICES).to_string(),
+            Some(c) => rng
+                .pick(c.device_ids)
+                .copied()
+                .unwrap_or("router-kantor")
+                .to_string(),
+            None => rng
+                .pick(&DEVICES)
+                .copied()
+                .unwrap_or("router-kantor")
+                .to_string(),
         },
     }
 }
@@ -380,13 +409,16 @@ pub fn generate_plan_full(
     // Shift malam hanya NOC (PRD Bagian 1); kantor selalu shift siang.
     let office = super::definitions::path_key_of_rank(rank) == "office";
     let night = !office && day > 2 && rng.below(5) == 0;
-    let weather_key = *rng.pick(&[
-        "weather.clear",
-        "weather.clear",
-        "weather.rain",
-        "weather.hot",
-        "weather.storm",
-    ]);
+    let weather_key = rng
+        .pick(&[
+            "weather.clear",
+            "weather.clear",
+            "weather.rain",
+            "weather.hot",
+            "weather.storm",
+        ])
+        .copied()
+        .unwrap_or("weather.clear");
     // Event M5: cuaca buruk/listrik/DDoS/VIP/audit/penarikan jalur baru/
     // kompetitor. Bobot mengikuti skala perusahaan dan jabatan; dua hari
     // pertama tanpa event agar pemain baru belajar alurnya dulu.
@@ -433,7 +465,7 @@ pub fn generate_plan_full(
     let event_key = if day <= 2 {
         "event.none"
     } else {
-        *rng.pick(&event_bag)
+        rng.pick(&event_bag).copied().unwrap_or("event.none")
     };
     let weather_key = if event_key == "event.weather" {
         "weather.storm"
@@ -494,12 +526,16 @@ pub fn generate_plan_full(
             break;
         }
         candidates.sort_by_key(|d| repeat_count(&d.id));
-        let min_repeat = repeat_count(&candidates[0].id);
+        let min_repeat = candidates.first().map_or(0, |d| repeat_count(&d.id));
         let best: Vec<&IncidentDefinition> = candidates
             .into_iter()
             .filter(|d| repeat_count(&d.id) == min_repeat)
             .collect();
-        incident_picks.push(*rng.pick(&best));
+        if let Some(picked) = rng.pick(&best) {
+            incident_picks.push(*picked);
+        } else {
+            break;
+        }
     }
     // Prioritas ringan dulu, mayor belakangan (PRD Bagian 8 langkah 3).
     incident_picks.sort_by_key(|d| d.priority);
@@ -598,7 +634,7 @@ pub fn activate_task_event(task: &PlannedTask, night: bool, sla_permille: u32) -
 
 /// Insiden yang aktif di awal shift untuk hari tertentu (kompatibilitas M1).
 pub fn incident_for_day(_day: u32) -> ActiveIncident {
-    let def = definition("dns_misconfig").expect("definisi DNS ada");
+    let def = definition_or_fallback("dns_misconfig");
     ActiveIncident::begin_task(
         def,
         def.sla_secs,

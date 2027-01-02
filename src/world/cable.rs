@@ -49,6 +49,7 @@ pub fn cable_control_points(a: Vec3, b: Vec3, sag: f32) -> Vec<Vec3> {
 
 /// Sampel kurva Catmull-Rom melalui titik kontrol, `segments` ruas.
 pub fn catmull_rom_points(control: &[Vec3], segments: usize) -> Vec<Vec3> {
+    let segments = segments.min(256);
     if control.len() < 2 || segments == 0 {
         return control.to_vec();
     }
@@ -76,6 +77,8 @@ pub fn catmull_rom_points(control: &[Vec3], segments: usize) -> Vec<Vec3> {
 
 /// Tube mesh mengikuti titik kurva: penampang `sides` sisi, radius tetap.
 pub fn cable_tube_mesh(points: &[Vec3], radius: f32, sides: usize) -> Mesh {
+    let sides = sides.min(32);
+    let points = &points[..points.len().min(512)];
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut normals: Vec<[f32; 3]> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
@@ -170,7 +173,16 @@ pub fn spawn_cable(
         ..default()
     });
     let conn_mesh = meshes.add(Cuboid::new(size.x, size.y, size.z));
-    for (end, toward) in [(a, points[1]), (b, points[points.len() - 2])] {
+    for (end, toward) in [
+        (a, points.get(1).copied().unwrap_or(b)),
+        (
+            b,
+            points
+                .get(points.len().saturating_sub(2))
+                .copied()
+                .unwrap_or(a),
+        ),
+    ] {
         let dir = (toward - end).normalize_or_zero();
         let rotation = if dir.length_squared() > 0.5 {
             Quat::from_rotation_arc(Vec3::Z, dir)

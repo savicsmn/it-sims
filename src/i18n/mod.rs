@@ -40,7 +40,15 @@ impl Lang {
 type Bundle = BTreeMap<String, String>;
 
 fn parse_bundle(json: &str) -> Bundle {
-    serde_json::from_str(json).expect("assets/i18n JSON harus valid")
+    // Bundle rusak tidak boleh mem-panic startup; error dicatat
+    // dan UI menampilkan kunci mentah (terlihat jelas saat tes).
+    match serde_json::from_str(json) {
+        Ok(bundle) => bundle,
+        Err(err) => {
+            eprintln!("[it-sims] ERROR bundle i18n rusak: {err}");
+            Bundle::new()
+        }
+    }
 }
 
 /// Sumber teks dua bahasa. Ini resource Bevy sekaligus tabel terjemahan.

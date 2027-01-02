@@ -23,6 +23,8 @@ pub mod tutorial;
 pub mod ui;
 pub mod world;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use bevy::log::{Level, LogPlugin};
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
@@ -170,19 +172,71 @@ pub fn build_app() -> App {
     app
 }
 
+/// Klaim satu-satunya kesempatan menjalankan event loop di proses
+/// ini. Winit menolak event loop kedua seumur proses dengan
+/// `RecreationAttempt`, dan Bevy mengubah error itu jadi panic
+/// `Failed to build event loop` (bukti screenshot Oppo A58).
+/// Android dapat memanggil `android_main` lagi saat activity
+/// dibuat ulang/dibuka lagi sementara proses lama masih hidup,
+/// jadi pemanggilan kedua tidak boleh membangun App lagi.
+pub fn claim_process_start(started: &AtomicBool) -> bool {
+    !started.swap(true, Ordering::SeqCst)
+}
+
+static PROCESS_STARTED: AtomicBool = AtomicBool::new(false);
+static PANIC_HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
+
 /// Entry point bersama desktop dan Android (via `#[bevy_main]`).
 #[bevy_main]
 pub fn main() {
-    // Catat panic ke logcat/stderr agar force close di HP bisa
-    // didiagnosis dari log, bukan hilang tanpa jejak.
-    std::panic::set_hook(Box::new(|info| {
-        eprintln!("[it-sims] PANIC: {info}");
-        // Simpan juga ke file data: startup berikutnya mencatatnya
-        // di log dan masuk mode aman, tanpa perlu adb/logcat.
-        crate::save::storage::write_crash_log(
+    if !claim_process_start(&PROCESS_STARTED) {
+        // Proses ini sudah pernah menjalankan event loop Winit.
+        // Membangun App kedua pasti panic RecreationAttempt.
+        // Di Android satu-satunya jalan aman adalah mengakhiri
+        // proses lama agar pembukaan berikutnya mulai dari proses
+        // segar; mengembalikan begitu saja meninggalkan activity
+        // kosong. Bila ini terjadi di tengah shift, progres sejak
+        // save sinkron terakhir bisa hilang; itu tetap lebih aman
+        // daripada panic RecreationAttempt, dan save berkala di
+        // titik penting membatasi yang hilang.
+        eprintln!("[it-sims] main dipanggil lagi di proses yang sama; proses diakhiri aman");
+        crate::save::storage::write_breadcrumb(
             &crate::save::storage::DataDir::resolve().0,
-            &format!("{info}"),
+            "main kedua di proses sama dicegah (event loop tidak dibuat ulang)",
         );
-    }));
-    build_app().run();
+        #[cfg(target_os = "android")]
+        std::process::exit(0);
+        #[cfg(not(target_os = "android"))]
+        return;
+    }
+    if claim_process_start(&PANIC_HOOK_INSTALLED) {
+        // Catat panic ke logcat/stderr agar force close di HP bisa
+        // didiagnosis dari log, bukan hilang tanpa jejak.
+        std::panic::set_hook(Box::new(|info| {
+            eprintln!("[it-sims] PANIC: {info}");
+            // Simpan juga ke file data: startup berikutnya mencatatnya
+            // di log dan masuk mode aman, tanpa perlu adb/logcat.
+            crate::save::storage::write_crash_log(
+                &crate::save::storage::DataDir::resolve().0,
+                &format!("{info}"),
+            );
+        }));
+    }
+    let exit = build_app().run();
+    // Keluar normal bukan crash: hapus penanda crash-loop di
+    // sini, bukan di sistem Update yang bisa kelewat race dengan
+    // runner. Error membiarkan penanda agar startup berikutnya
+    // masuk mode aman.
+    if matches!(exit, AppExit::Success) {
+        crate::save::storage::clear_startup_guard(&crate::save::storage::DataDir::resolve());
+    }
+    // Sesudah event loop Android selesai (Keluar/AppExit), proses
+    // tidak boleh tetap hidup untuk dipanggil lagi: event loop
+    // Winit tidak bisa dibuat ulang di proses yang sama.
+    #[cfg(target_os = "android")]
+    std::process::exit(if matches!(exit, AppExit::Success) {
+        0
+    } else {
+        1
+    });
 }

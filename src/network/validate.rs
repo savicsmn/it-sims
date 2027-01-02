@@ -596,7 +596,8 @@ pub fn check_qos_limits(state: &NetworkState, issues: &mut Vec<ValidationIssue>)
             if iface.qos.is_empty() {
                 continue;
             }
-            let total_guaranteed: u32 = iface.qos.iter().map(|q| q.guaranteed_mbps).sum();
+            let total_guaranteed: u64 =
+                iface.qos.iter().map(|q| u64::from(q.guaranteed_mbps)).sum();
             let capacity = state
                 .links
                 .iter()
@@ -605,7 +606,7 @@ pub fn check_qos_limits(state: &NetworkState, issues: &mut Vec<ValidationIssue>)
                         || (l.to == node.id && l.to_iface == iface.name)
                 })
                 .map_or(node.capacity.max_throughput_mbps, |l| l.capacity_mbps);
-            if total_guaranteed > capacity {
+            if total_guaranteed > u64::from(capacity) {
                 issues.push(
                     ValidationIssue::new(ValidationCode::QosLimit, "qos")
                         .for_node(&node.id)
@@ -693,11 +694,11 @@ pub fn check_fiber_attenuation(state: &NetworkState, issues: &mut Vec<Validation
 pub fn check_device_capacity(state: &NetworkState, issues: &mut Vec<ValidationIssue>) {
     for node in &state.nodes {
         let active_ports = node.interfaces.iter().filter(|i| i.enabled).count() as u32;
-        let throughput: u32 = state
+        let throughput: u64 = state
             .links_of(&node.id)
             .into_iter()
             .filter(|l| l.status != LinkStatus::Down)
-            .map(|l| l.traffic_mbps)
+            .map(|l| u64::from(l.traffic_mbps))
             .sum();
 
         if node.active_clients > node.capacity.max_clients {
@@ -716,7 +717,7 @@ pub fn check_device_capacity(state: &NetworkState, issues: &mut Vec<ValidationIs
                     .with_param("used", active_ports.to_string())
                     .with_param("max", node.capacity.max_ports.to_string()),
             );
-        } else if throughput > node.capacity.max_throughput_mbps {
+        } else if throughput > u64::from(node.capacity.max_throughput_mbps) {
             issues.push(
                 ValidationIssue::new(ValidationCode::DeviceCapacity, "capacity")
                     .for_node(&node.id)
@@ -872,14 +873,18 @@ pub fn validate_router_form(
         }
     }
 
-    if issues.is_empty() {
-        Ok(RouterConfig {
-            lan: lan.expect("issue kosong berarti LAN valid"),
+    match (issues.is_empty(), lan, dns) {
+        (true, Some(lan), Some(dns)) => Ok(RouterConfig {
+            lan,
             gateway: UPSTREAM_GATEWAY,
-            dns: dns.expect("issue kosong berarti DNS valid"),
-        })
-    } else {
-        Err(issues)
+            dns,
+        }),
+        _ => {
+            if issues.is_empty() {
+                issues.push(ValidationIssue::new(ValidationCode::IpFormat, "lan"));
+            }
+            Err(issues)
+        }
     }
 }
 
