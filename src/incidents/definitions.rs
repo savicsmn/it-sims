@@ -93,14 +93,29 @@ const INCIDENTS_RON: &str = include_str!("../../assets/data/incidents.ron");
 /// Semua definisi task (di-parse sekali, lalu dipakai bersama).
 pub fn definitions() -> &'static [IncidentDefinition] {
     static DEFS: OnceLock<Vec<IncidentDefinition>> = OnceLock::new();
-    DEFS.get_or_init(|| {
-        ron::from_str(INCIDENTS_RON).expect("assets/data/incidents.ron harus valid")
+    DEFS.get_or_init(|| match ron::from_str(INCIDENTS_RON) {
+        Ok(defs) => defs,
+        Err(err) => {
+            eprintln!("[it-sims] ERROR definisi insiden rusak: {err}");
+            vec![fallback_definition()]
+        }
     })
 }
 
 /// Cari definisi berdasarkan ID.
 pub fn definition(id: &str) -> Option<&'static IncidentDefinition> {
     definitions().iter().find(|d| d.id == id)
+}
+
+/// Definisi berdasarkan ID, atau fallback tercatat bila ID lama/
+/// rusak tidak dikenal. Tidak pernah panic di tengah shift.
+pub fn definition_or_fallback(id: &str) -> &'static IncidentDefinition {
+    if let Some(def) = definition(id) {
+        return def;
+    }
+    eprintln!("[it-sims] ERROR definisi task tidak dikenal: {id}; memakai fallback");
+    static FALLBACK: OnceLock<IncidentDefinition> = OnceLock::new();
+    FALLBACK.get_or_init(fallback_definition)
 }
 
 /// Urutan tingkat jabatan untuk menyaring pool insiden.
@@ -186,5 +201,24 @@ impl IncidentKind {
 
     pub const fn priority(self) -> Priority {
         Priority::Sedang
+    }
+}
+
+/// Definisi cadangan bila data tertanam rusak / ID task lama
+/// tidak dikenal: shift tetap bisa jalan, error tetap tercatat.
+pub fn fallback_definition() -> IncidentDefinition {
+    IncidentDefinition {
+        id: "dns_misconfig".to_string(),
+        min_rank: "junior_noc".to_string(),
+        category: "routine".to_string(),
+        action: TaskAction::Config,
+        priority: Priority::Sedang,
+        base_xp: 20,
+        sla_secs: 300.0,
+        rep_resolve: 1,
+        rep_fail: -2,
+        validations: Vec::new(),
+        companies: Vec::new(),
+        path: "noc".to_string(),
     }
 }

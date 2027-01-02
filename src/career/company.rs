@@ -287,7 +287,7 @@ pub fn start_interview(
     // hari ini tidak berubah hanya karena save dimuat ulang.
     let mut state: u64 = 0xC0FF_EE15_600D_F00D
         ^ u64::from(data.day).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        ^ u64::from(data.company_transfers + 1).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        ^ u64::from(data.company_transfers.saturating_add(1)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     for byte in target.id.bytes() {
         state = state.wrapping_mul(0x100_0000_01B3) ^ u64::from(byte);
     }
@@ -309,7 +309,11 @@ pub fn start_interview(
                 .filter(|a| *a != def.action)
                 .collect();
             shuffle(&mut wrong, &mut state);
-            let mut choices = [def.action, wrong[0], wrong[1]];
+            let mut choices = [
+                def.action,
+                wrong.first().copied().unwrap_or(def.action),
+                wrong.get(1).copied().unwrap_or(def.action),
+            ];
             shuffle(&mut choices, &mut state);
             let correct = choices.iter().position(|a| *a == def.action).unwrap_or(0);
             InterviewChallenge {
@@ -454,7 +458,11 @@ pub fn budget_upgrade_by_id(id: &str) -> Option<&'static BudgetUpgrade> {
 
 /// Level upgrade yang sudah dimiliki perusahaan saat ini.
 pub fn budget_upgrade_level(data: &SaveData, id: &str) -> usize {
-    data.company_upgrades.iter().filter(|u| *u == id).count()
+    data.company_upgrades
+        .iter()
+        .filter(|u| *u == id)
+        .count()
+        .min(BUDGET_UPGRADE_MAX_LEVEL)
 }
 
 /// Harga level berikutnya: harga dasar x (level saat ini + 1), jadi
@@ -650,7 +658,7 @@ pub fn topology_for_company(company_id: &str, upgrades: &[String]) -> NetworkSta
         client2.pos_y = 0.45;
         client2.interfaces.push(
             InterfaceConfig::new("eth0")
-                .with_ip(Ipv4Cidr::new(Ipv4Addr::new(10, 77, 3, 21), 24).expect("valid"))
+                .with_ip(Ipv4Cidr::new_clamped(Ipv4Addr::new(10, 77, 3, 21), 24))
                 .with_vlan(vlan)
                 .with_mode(PortMode::Access)
                 .with_gateway(Ipv4Addr::new(10, 77, 3, 1))

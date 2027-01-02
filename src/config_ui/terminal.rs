@@ -95,7 +95,13 @@ pub fn run_terminal_command(state: &NetworkState, src_node: &str, raw_cmd: &str)
         };
     }
 
-    match parts[0].to_ascii_lowercase().as_str() {
+    match parts
+        .first()
+        .copied()
+        .unwrap_or("help")
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "help" => TerminalOutput {
             command,
             lines: vec![
@@ -211,7 +217,8 @@ pub fn run_terminal_command(state: &NetworkState, src_node: &str, raw_cmd: &str)
                     text: format!(
                         "{} -> {} (via {})",
                         res.domain,
-                        res.resolved_ip.expect("ok has ip"),
+                        res.resolved_ip
+                            .map_or("-".to_string(), |addr| addr.to_string()),
                         res.server.map_or("-".to_string(), |addr| addr.to_string())
                     ),
                     ok: true,

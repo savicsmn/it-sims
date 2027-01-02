@@ -657,3 +657,41 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
 - Belum teruji di HP fisik. Bukti berikutnya: build Codespace,
   buka game (preset harus turun sendiri), main melewati muat
   kursi-noc; bila masih crash screenshot Tentang lagi.
+
+## Panic RecreationAttempt + audit semua panic (2 Jan 2027)
+
+- Bukti screenshot crash terbaru: tahap "resize render target
+  304x216 -> 720x324", panic bevy_winit-0.20.1 src/lib.rs:137
+  "Failed to build event loop: RecreationAttempt". Artinya
+  event loop Winit kedua dicoba dibuat di proses yang sama
+  (activity dibuat ulang/dibuka lagi saat proses lama hidup);
+  Winit menolak dan Bevy mengubahnya jadi panic. Resize adalah
+  tahap terakhir tercatat, bukan penyebab langsungnya.
+- Perbaikan: App/event loop hanya dibangun sekali seumur
+  proses (guard atomik di main); pemanggilan main kedua di
+  Android mengakhiri proses agar pembukaan berikutnya mulai
+  proses segar, dan sesudah run() selesai Android exit dengan
+  kode sesuai AppExit. Keluar normal menghapus penanda
+  crash-loop sesudah run() kembali (bukan sistem Update yang
+  bisa kelewat race).
+- Render target: ukuran awal hanya dari window fisik masuk
+  akal (landscape, aspek 1,2-2,8, batas piksel), selain itu
+  fallback 1280x720; target minimum 512x288 proporsional
+  sehingga 304x216 tidak terulang; resize menunggu kandidat
+  sama stabil 1 detik + window fokus + ukuran masuk akal,
+  tetap direm jeda 10 detik/perubahan 8%. Dunia dibangun
+  sesudah settings/crash-safe termuat.
+- Audit semua panic atas perintah pengguna: produksi tanpa
+  unwrap/expect/panic eksplisit; katalog/i18n/insiden RON/JSON
+  rusak jatuh ke fallback tercatat; ID asing tidak panic;
+  parser mergedbin checked arithmetic + batas indeks; Rng
+  pick Option; indexing UI/generator/rack/migrasi memakai
+  get/fallback; insert entity memakai try_insert; save
+  dinormalisasi/dijepit dan file save/settings dibatasi
+  2 MiB, breadcrumb/crash log 64 KiB. Error penting tetap
+  dicatat (eprintln/warn/breadcrumb), bukan ditelan diam.
+- Belum teruji di HP fisik. Panic dari library/driver/OOM
+  tetap mungkin; bukti berikutnya build Codespace, keluar
+  normal lalu buka lagi, masuk shift melewati resize dan muat
+  model, catat FPS counter. Bila masih crash, screenshot
+  Tentang bagian Crash terakhir wajib.

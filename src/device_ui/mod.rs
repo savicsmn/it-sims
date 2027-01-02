@@ -396,8 +396,9 @@ fn handle_device_actions(
                     let app = resolve_remote(&address);
                     if let Some(index) = app
                         && matches!(index, 4 | 5)
+                        && let Some(app) = DeviceApp::ALL.get(index).copied()
                     {
-                        manager.open_app(DeviceApp::ALL[index]);
+                        manager.open_app(app);
                     }
                     browser_navigate(&mut ui_state, address.clone(), app);
                     ui_state.browser_history.retain(|h| h != &address);
@@ -412,8 +413,9 @@ fn handle_device_actions(
                     let (address, app) = ((*address).to_string(), *app);
                     if let Some(index) = app
                         && matches!(index, 4 | 5)
+                        && let Some(app) = DeviceApp::ALL.get(index).copied()
                     {
-                        manager.open_app(DeviceApp::ALL[index]);
+                        manager.open_app(app);
                     }
                     browser_navigate(&mut ui_state, address.clone(), app);
                     ui_state.browser_history.retain(|h| h != &address);
@@ -433,7 +435,7 @@ fn handle_device_actions(
                     match app.kind {
                         TaskbarKind::Device(app_index) => {
                             let foreground = *overlay == ActiveOverlay::DeviceManager
-                                && manager.app == DeviceApp::ALL[app_index];
+                                && DeviceApp::ALL.get(app_index).copied() == Some(manager.app);
                             if foreground {
                                 // Minimize ke desktop, chip tetap.
                                 *overlay = ActiveOverlay::Monitor;
@@ -441,7 +443,9 @@ fn handle_device_actions(
                             } else {
                                 ui_state.browser_tab = None;
                                 *overlay = ActiveOverlay::DeviceManager;
-                                manager.open_app(DeviceApp::ALL[app_index]);
+                                if let Some(app) = DeviceApp::ALL.get(app_index).copied() {
+                                    manager.open_app(app);
+                                }
                                 ui_state.menu_scroll = 0;
                             }
                         }
@@ -479,7 +483,7 @@ fn handle_device_actions(
                         }
                         TaskbarKind::Device(app_index) => {
                             if *overlay == ActiveOverlay::DeviceManager
-                                && manager.app == DeviceApp::ALL[app_index]
+                                && DeviceApp::ALL.get(app_index).copied() == Some(manager.app)
                             {
                                 *overlay = ActiveOverlay::Monitor;
                             }
@@ -690,7 +694,10 @@ fn tab_title(address: &str, app: Option<usize>) -> String {
         return "Tab Baru".to_string();
     }
     match app {
-        Some(index) => DeviceApp::ALL[index].title().to_string(),
+        Some(index) => DeviceApp::ALL.get(index).map_or_else(
+            || "Status Jaringan".to_string(),
+            |app| app.title().to_string(),
+        ),
         None => "Status Jaringan".to_string(),
     }
 }
@@ -698,8 +705,9 @@ fn tab_title(address: &str, app: Option<usize>) -> String {
 /// Favicon bulat kecil dengan huruf awal, digambar sendiri.
 fn favicon(parent: &mut ChildSpawnerCommands, app: Option<usize>, size: f32) {
     let letter = match app {
-        Some(index) => DeviceApp::ALL[index]
-            .title()
+        Some(index) => DeviceApp::ALL
+            .get(index)
+            .map_or("Krom", |app| app.title())
             .chars()
             .next()
             .unwrap_or('K')
@@ -1492,7 +1500,9 @@ fn spawn_remote_page(
     .with_children(|body| {
         match app {
             Some(index) => {
-                let target = DeviceApp::ALL[index];
+                let Some(target) = DeviceApp::ALL.get(index).copied() else {
+                    return;
+                };
                 wb_text(body, target.title().to_string(), 30.0, ink);
                 wb_text(
                     body,
@@ -1669,7 +1679,11 @@ fn spawn_embedded_olt_web(
             .with_children(|form| {
                 wb_text(
                     form,
-                    format!("{} — {}", menus[manager.menu.min(5)], address),
+                    format!(
+                        "{} — {}",
+                        menus.get(manager.menu.min(5)).copied().unwrap_or("Menu"),
+                        address
+                    ),
                     20.0,
                     ink,
                 );
@@ -2568,7 +2582,12 @@ fn spawn_app_window(
     };
     let work_bg = Color::srgb(0.675, 0.698, 0.718);
     let ink = Color::srgb(0.13, 0.14, 0.16);
-    let menu_name = manager.app.menus()[manager.menu.min(manager.app.menus().len() - 1)];
+    let menu_name = manager
+        .app
+        .menus()
+        .get(manager.menu)
+        .copied()
+        .unwrap_or("Menu");
     let rows = manager.menu_rows();
     commands
         .spawn((
@@ -3524,7 +3543,12 @@ fn spawn_vendor_app(
 ) {
     let style = vendor_style(manager.app);
     let ink = Color::srgb(0.14, 0.18, 0.24);
-    let menu_name = manager.app.menus()[manager.menu.min(manager.app.menus().len() - 1)];
+    let menu_name = manager
+        .app
+        .menus()
+        .get(manager.menu)
+        .copied()
+        .unwrap_or("Menu");
     let rows = manager.menu_rows();
     let omada = manager.app == DeviceApp::TepiOmada;
     let wahwei = manager.app == DeviceApp::WahweiOlt;

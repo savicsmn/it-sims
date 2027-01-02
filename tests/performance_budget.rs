@@ -148,7 +148,7 @@ fn geometri_kantor_bertingkat_terbatas_dan_berbagi_material() {
     app.init_asset::<Mesh>();
     app.init_asset::<StandardMaterial>();
     app.init_asset::<bevy::world_serialization::WorldAsset>();
-    app.insert_resource(DeviceCatalog::load_or_panic());
+    app.insert_resource(DeviceCatalog::load_or_fallback());
     app.insert_resource(LedMaterials {
         normal: Handle::default(),
         warning: Handle::default(),

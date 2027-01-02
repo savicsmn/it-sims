@@ -275,7 +275,7 @@ impl DeviceManager {
 
     /// Baris isi menu aktif: tabel setara aplikasi asli.
     pub fn menu_rows(&self) -> Vec<String> {
-        let menu = self.app.menus()[self.menu.min(self.app.menus().len() - 1)];
+        let menu = self.app.menus().get(self.menu).copied().unwrap_or("");
         match (self.app, menu) {
             (DeviceApp::MakroBox, "Interfaces") => vec![
                 "ether1|Ethernet|1500|0 bps|3.3 kbps".into(),
@@ -514,12 +514,17 @@ impl DeviceManager {
         if self.identity.trim().is_empty() {
             errors.push("Mentor: identity perangkat tidak boleh kosong.".into());
         }
-        if errors.is_empty() {
-            let mut config = router.expect("valid tanpa error");
-            config.gateway = Ipv4Addr::from_str(self.gateway.trim()).unwrap_or(config.gateway);
-            Ok(config)
-        } else {
-            Err(errors)
+        match (errors.is_empty(), router) {
+            (true, Some(mut config)) => {
+                config.gateway = Ipv4Addr::from_str(self.gateway.trim()).unwrap_or(config.gateway);
+                Ok(config)
+            }
+            _ => {
+                if errors.is_empty() {
+                    errors.push("Mentor: konfigurasi router belum valid.".into());
+                }
+                Err(errors)
+            }
         }
     }
 

@@ -2031,10 +2031,10 @@ impl LiveNetwork {
             ap_latency[index] = tower.latency_ms;
         }
         let mut pending_tickets: [Option<(usize, TicketKind)>; 4] = [None; 4];
-        for index in 0..self.office_state.floors.len() {
+        for index in 0..self.office_state.floors.len().min(4) {
             let floor_no = self.office_state.floors[index].floor;
             let employees = self.office_state.floors[index].employees;
-            let meeting_window = ((t + u32::from(floor_no - 1) * 70) % 240) < 90;
+            let meeting_window = ((t + u32::from(floor_no.saturating_sub(1)) * 70) % 240) < 90;
             let floor = &mut self.office_state.floors[index];
             if floor.meeting_protected_secs > 0 {
                 floor.meeting_protected_secs -= 1;

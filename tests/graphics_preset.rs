@@ -41,8 +41,12 @@ fn render_scale_follows_spec() {
 fn scaled_render_size_rounds_and_never_zero() {
     assert_eq!(scaled_render_size(1080, 2400, 0.75), (810, 1800));
     assert_eq!(scaled_render_size(1280, 720, 1.0), (1280, 720));
-    assert_eq!(scaled_render_size(1, 1, 0.75), (1, 1));
-    assert_eq!(scaled_render_size(0, 0, 0.75), (1, 1));
+    // Ukuran transien terlalu kecil dinaikkan proporsional ke
+    // minimum masuk akal, bukan target 304x216 bukti crash.
+    assert_eq!(scaled_render_size(608, 432, 0.5), (512, 364));
+    assert_eq!(scaled_render_size(1, 1, 0.75), (512, 512));
+    assert_eq!(scaled_render_size(0, 0, 0.75), (512, 512));
+    assert_eq!(scaled_render_size(2400, 1080, f32::NAN), (1200, 540));
 }
 
 #[test]
@@ -184,7 +188,8 @@ fn default_settings_stay_medium_with_render_target_resource() {
 #[test]
 fn apply_render_target_switches_target_and_preview_size() {
     let mut app = App::new();
-    app.add_plugins(MinimalPlugins);
+    // Waktu manual: TimePlugin menimpa advance_by dengan waktu nyata.
+    app.add_plugins(MinimalPlugins.build().disable::<bevy::time::TimePlugin>());
     app.init_resource::<Assets<Image>>();
     app.insert_resource(Settings {
         graphics: GraphicsPreset::Low,
@@ -192,11 +197,13 @@ fn apply_render_target_switches_target_and_preview_size() {
     });
     app.insert_resource(WorldRenderTarget::default());
     app.init_resource::<DynamicResolution>();
+    app.insert_resource(Time::<()>::default());
     let window = app
         .world_mut()
         .spawn((
             Window {
                 resolution: WindowResolution::new(1280, 720),
+                focused: true,
                 ..default()
             },
             PrimaryWindow,
@@ -241,7 +248,13 @@ fn apply_render_target_switches_target_and_preview_size() {
 
     app.add_systems(Update, apply_render_target);
 
-    // Preset Rendah: kamera 3D ke texture 0.75x, preview tampil, kamera UI clear.
+    // Preset Rendah: kamera 3D ke texture 0.5x, preview tampil, kamera UI clear.
+    // Resize menunggu kandidat ukuran stabil dulu (anti churn
+    // lifecycle Android), jadi majukan waktu melewati gerbangnya.
+    app.update();
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs(2));
     app.update();
     {
         let images = app.world().resource::<Assets<Image>>();
@@ -268,10 +281,15 @@ fn apply_render_target_switches_target_and_preview_size() {
         .unwrap()
         .resolution = WindowResolution::new(800, 600);
     app.update();
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs(2));
+    app.update();
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (400, 300));
+        // 400x300 dinaikkan ke minimum masuk akal 512x384.
+        assert_eq!((image.width(), image.height()), (512, 384));
     }
 
     // Preset Sedang: resize se-aspek direm jeda minimum (churn
@@ -281,7 +299,7 @@ fn apply_render_target_switches_target_and_preview_size() {
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (400, 300));
+        assert_eq!((image.width(), image.height()), (512, 384));
     }
     assert!(matches!(
         app.world().get::<RenderTarget>(camera).unwrap(),

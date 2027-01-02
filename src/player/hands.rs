@@ -133,7 +133,9 @@ fn setup_hands_animation(
         let (graph, nodes) = AnimationGraph::from_clips([relax, grab]);
         let handle = graphs.add(graph);
         player.play(nodes[0]).repeat();
-        commands.entity(entity).insert(AnimationGraphHandle(handle));
+        commands
+            .entity(entity)
+            .try_insert(AnimationGraphHandle(handle));
         state.player_entity = Some(entity);
         state.relax_node = Some(nodes[0]);
         state.grab_node = Some(nodes[1]);

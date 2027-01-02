@@ -158,7 +158,7 @@ pub fn employee_ticket(def: &IncidentDefinition, variables: &TaskVariables) -> E
 }
 
 fn cidr(a: u8, b: u8, c: u8, d: u8, prefix: u8) -> Ipv4Cidr {
-    Ipv4Cidr::new(Ipv4Addr::new(a, b, c, d), prefix).expect("konstanta IP valid")
+    Ipv4Cidr::new_clamped(Ipv4Addr::new(a, b, c, d), prefix)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -216,13 +216,13 @@ pub fn office_topology(company_id: &str) -> NetworkState {
         .insert("portal.sims".into(), Ipv4Addr::new(198, 51, 100, 10));
     internet.interfaces.push(
         InterfaceConfig::new("uplink0")
-            .with_ip(Ipv4Cidr::new(PUBLIC_DNS, 24).expect("valid"))
+            .with_ip(Ipv4Cidr::new_clamped(PUBLIC_DNS, 24))
             .with_vlan(1),
     );
     // Gateway hulu ISP yang ditunjuk WAN router kantor.
     internet.interfaces.push(
         InterfaceConfig::new("uplink1")
-            .with_ip(Ipv4Cidr::new(UPSTREAM_GATEWAY, 24).expect("valid"))
+            .with_ip(Ipv4Cidr::new_clamped(UPSTREAM_GATEWAY, 24))
             .with_vlan(1),
     );
     state.nodes.push(internet);
@@ -312,7 +312,7 @@ pub fn office_topology(company_id: &str) -> NetworkState {
         .insert("portal.sims".into(), Ipv4Addr::new(198, 51, 100, 10));
     server.interfaces.push(
         InterfaceConfig::new("eth0")
-            .with_ip(Ipv4Cidr::new(LOCAL_DNS, 24).expect("valid"))
+            .with_ip(Ipv4Cidr::new_clamped(LOCAL_DNS, 24))
             .with_vlan(vlan)
             .with_gateway(Ipv4Addr::new(10, 77, 3, 1)),
     );

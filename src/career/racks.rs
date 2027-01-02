@@ -140,7 +140,9 @@ pub fn move_rack(data: &mut SaveData, from: usize, to: usize) -> bool {
     if from >= RACK_SLOTS || to >= RACK_SLOTS || from == to {
         return false;
     }
-    if data.rack_slots[from].is_empty() {
+    if data.rack_slots.get(from).is_none_or(|slot| slot.is_empty())
+        || data.rack_slots.get(to).is_none()
+    {
         return false;
     }
     data.rack_slots.swap(from, to);
@@ -191,11 +193,23 @@ pub fn placements(data: &SaveData) -> Vec<RackPlacement> {
                     if pid != id {
                         return None;
                     }
+                    let x: f32 = parts.next()?.parse().ok()?;
+                    let z: f32 = parts.next()?.parse().ok()?;
+                    let yaw_deg: f32 = parts.next()?.parse().ok()?;
+                    // Save rusak/suntingan tidak boleh menaruh rack
+                    // di NaN/inf: transform NaN meracuni culling,
+                    // collider, dan bisa membuat driver Mali crash.
+                    if !(1.55..=4.55).contains(&x)
+                        || !(-3.0..=2.85).contains(&z)
+                        || !yaw_deg.is_finite()
+                    {
+                        return None;
+                    }
                     Some(RackPlacement {
                         id: id.clone(),
-                        x: parts.next()?.parse().ok()?,
-                        z: parts.next()?.parse().ok()?,
-                        yaw_deg: parts.next()?.parse().ok()?,
+                        x,
+                        z,
+                        yaw_deg: yaw_deg.rem_euclid(360.0),
                     })
                 })
                 .unwrap_or_else(|| default_placement(id))

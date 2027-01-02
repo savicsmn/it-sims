@@ -76,3 +76,49 @@ fn gpu_kuat_tetap_boleh_tinggi() {
     assert_eq!(settings.graphics, GraphicsPreset::High);
     assert!(!settings.merged_models_only());
 }
+
+#[test]
+fn resize_menunggu_ukuran_stabil_dan_window_masuk_akal() {
+    use it_sims::settings::{RENDER_TARGET_STABLE_SECS, RenderTargetResizeGate};
+    let mut gate = RenderTargetResizeGate::default();
+    let old = (512, 364);
+    let new = (720, 324);
+    // Kandidat pertama belum stabil: tidak resize.
+    assert!(!gate.observe(old, new, (2400, 1080), true, 0.0));
+    assert!(!gate.observe(
+        old,
+        new,
+        (2400, 1080),
+        true,
+        RENDER_TARGET_STABLE_SECS - 0.1
+    ));
+    // Stabil penuh: resize sekali.
+    assert!(gate.observe(old, new, (2400, 1080), true, RENDER_TARGET_STABLE_SECS));
+    // Ukuran transien kecil / window tidak fokus tidak pernah resize.
+    let mut gate = RenderTargetResizeGate::default();
+    assert!(!gate.observe(old, new, (608, 432), true, 0.0));
+    assert!(!gate.observe(old, new, (608, 432), true, 60.0));
+    assert!(!gate.observe(old, new, (2400, 1080), false, 61.0));
+    assert!(!gate.observe(old, new, (2400, 1080), false, 120.0));
+    // Portrait transien dan window raksasa juga bukan dasar resize.
+    assert!(!gate.observe(old, new, (720, 1600), true, 180.0));
+    assert!(!gate.observe(old, new, (8192, 4096), true, 240.0));
+    // Kandidat berubah-ubah (lifecycle recreation) mereset stabil.
+    let mut gate = RenderTargetResizeGate::default();
+    assert!(!gate.observe(old, new, (2400, 1080), true, 0.0));
+    assert!(!gate.observe(old, (800, 360), (2400, 1080), true, 0.9));
+    assert!(!gate.observe(old, new, (2400, 1080), true, 1.8));
+    assert!(gate.observe(old, new, (2400, 1080), true, 2.8));
+}
+
+#[test]
+fn event_loop_hanya_diklaim_sekali_seumur_proses() {
+    use std::sync::atomic::AtomicBool;
+    let started = AtomicBool::new(false);
+    assert!(it_sims::claim_process_start(&started));
+    // Pemanggilan main kedua (activity dibuat ulang) ditolak
+    // sebelum membangun App/event loop lagi: tidak ada panic
+    // RecreationAttempt.
+    assert!(!it_sims::claim_process_start(&started));
+    assert!(!it_sims::claim_process_start(&started));
+}
