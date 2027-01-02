@@ -140,7 +140,7 @@ fn render_halus_msaa_anisotropic() {
     assert_eq!(GraphicsPreset::High.msaa(), Msaa::Sample4);
     assert_eq!(GraphicsPreset::Medium.anisotropy(), 2);
     let lib = std::fs::read_to_string("src/lib.rs").unwrap();
-    assert!(lib.contains("anisotropy_clamp: 2"));
+    assert!(lib.contains("anisotropy_clamp: 1"));
 }
 
 #[test]

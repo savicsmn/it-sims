@@ -535,3 +535,22 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
 - Belum teruji di Oppo A58 fisik; jangan klaim sembuh sebelum
   build Codespace dan HP membuktikan. Bila masih crash, minta
   screenshot layar Tentang sesudah membuka lagi.
+
+## Panic Vulkan descriptor sesudah PR #16 (2 Jan 2027, belum commit)
+
+- Bukti screenshot Tentang dari Oppo A58: crash tahap "merge
+  selesai 16 akar", panic wgpu-hal-30.0.2
+  src/vulkan/descriptor.rs:208 unreachable code. Baris itu
+  persis `VK_ERROR_FRAGMENTED_POOL => unreachable!()`: wgpu
+  menganggap alokasi descriptor set dari pool se-layout tidak
+  bisa gagal fragmentasi, driver Mali-G52 membalasnya juga.
+- Pemicu di game: merge men-despawn hierarki asli tiap model,
+  membebaskan descriptor set material/tekstur ratusan primitive
+  dan memfragmentasi pool; alokasi model berikutnya panic.
+  Bukan OOM saja dan bukan simulasi.
+- Perbaikan: anak asli disembunyikan (Visibility::Hidden),
+  handle scene/material dipertahankan selama sesi, draw call
+  tetap 1 per model. Sampler default anisotropi 1. Upload aset
+  GPU dibatasi 2 MB/frame (RenderAssetBytesPerFrame).
+- Belum teruji di HP fisik; hipotesis ini dibuktikan/dibantah
+  build Codespace berikutnya dan screenshot Tentang bila crash.
