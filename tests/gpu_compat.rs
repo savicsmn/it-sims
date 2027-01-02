@@ -37,6 +37,29 @@ fn adreno_kelas_bawah_mulai_rendah() {
 }
 
 #[test]
+fn mali_menengah_dan_immortalis_tidak_dihukum_rendah() {
+    for name in ["Mali-G68", "Mali-G77", "Mali-G78", "Mali-G710"] {
+        assert_eq!(classify_gpu(name), GpuClass::Mali, "{name}");
+        assert_eq!(
+            classify_gpu(name).recommended_preset(),
+            GraphicsPreset::Medium
+        );
+    }
+    assert_eq!(classify_gpu("Mali-Immortalis-G715"), GpuClass::Mali);
+}
+
+#[test]
+fn exynos_xclipse_mulai_sedang() {
+    for name in ["Samsung Xclipse 920", "Xclipse 940"] {
+        assert_eq!(classify_gpu(name), GpuClass::Xclipse, "{name}");
+        assert_eq!(
+            classify_gpu(name).recommended_preset(),
+            GraphicsPreset::Medium
+        );
+    }
+}
+
+#[test]
 fn powervr_dan_tidak_dikenal() {
     assert_eq!(classify_gpu("PowerVR Rogue GE8320"), GpuClass::PowerVr);
     assert_eq!(

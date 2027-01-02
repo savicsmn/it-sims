@@ -23,6 +23,9 @@ android/build/
 /screenshots/
 *.muse-github-snapshot-sync.json
 
+# Mesh gabungan hasil generate scripts/buat_model_gabungan.py
+assets/models/merged/
+
 # Aset biner dipulihkan dari .b64 oleh scripts/decode_aset.py
 assets/icons/*.png
 assets/models/tangan-psx.glb

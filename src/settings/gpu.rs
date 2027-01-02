@@ -1,5 +1,6 @@
 //! Deteksi kelas GPU Android (MediaTek/Mali, Snapdragon/Adreno,
-//! PowerVR, lainnya) untuk memilih preset grafik aman otomatis.
+//! Samsung Exynos/Xclipse, PowerVR, lainnya) untuk memilih preset
+//! grafik aman otomatis.
 //!
 //! Logika murni dari nama adapter wgpu agar bisa diuji tanpa
 //! perangkat: Mali-G52 (Helio G85, Oppo A58) dan Adreno kelas
@@ -22,6 +23,8 @@ pub enum GpuClass {
     Adreno,
     /// PowerVR (sebagian MediaTek/Dimensity lama).
     PowerVr,
+    /// Samsung Xclipse (Exynos 2200 ke atas, RDNA).
+    Xclipse,
     /// GPU lain / desktop / tidak dikenal.
     Other,
 }
@@ -31,7 +34,7 @@ impl GpuClass {
     pub const fn recommended_preset(self) -> GraphicsPreset {
         match self {
             Self::MaliLow | Self::AdrenoLow | Self::PowerVr => GraphicsPreset::Low,
-            Self::Mali | Self::Adreno | Self::Other => GraphicsPreset::Medium,
+            Self::Mali | Self::Adreno | Self::Xclipse | Self::Other => GraphicsPreset::Medium,
         }
     }
 }
@@ -54,10 +57,21 @@ fn model_number(name: &str, keyword: &str) -> Option<u32> {
 /// "Adreno (TM) 619", "PowerVR Rogue GE8320".
 pub fn classify_gpu(adapter_name: &str) -> GpuClass {
     let lower = adapter_name.to_ascii_lowercase();
+    if lower.contains("xclipse") {
+        // Exynos 2200+ (Xclipse 920/930/940): kelas menengah-atas.
+        return GpuClass::Xclipse;
+    }
+    if lower.contains("immortalis") {
+        // Mali-Immortalis-G715 ke atas: flagship MediaTek.
+        return GpuClass::Mali;
+    }
     if lower.contains("mali") {
-        // G31/G52/G57/G610/G615: bandwidth dan driver Vulkan lemah.
+        // Kelas bawah persis: G31/G52/G57/G610/G615 (Helio G85 dan
+        // sekelasnya) bandwidth dan driver Vulkan-nya lemah.
+        // G68/G76/G77/G78/G710 ke atas kelas menengah, jangan
+        // dihukum preset Rendah hanya karena angkanya kecil.
         return match model_number(adapter_name, "mali-g") {
-            Some(model) if model <= 615 => GpuClass::MaliLow,
+            Some(31 | 52 | 57 | 610 | 615) => GpuClass::MaliLow,
             Some(_) => GpuClass::Mali,
             None => GpuClass::MaliLow,
         };

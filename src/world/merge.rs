@@ -29,8 +29,20 @@
 //! Preset Tinggi tidak digabung (detail tekstur penuh). Bila pemain
 //! naik ke Tinggi sesudah penggabungan, detail kembali sesudah game
 //! dibuka ulang.
+//!
+//! UPDATE bukti HP berikutnya: panic descriptor yang sama terjadi
+//! lagi sesudah merge 17 akar walau anak asli disembunyikan. Jadi
+//! memuat scene glTF asli sama sekali (30 material/tekstur PBR per
+//! model) sudah memfragmentasi pool Vulkan Mali-G52; merge runtime
+//! tidak bisa menyelamatkan itu. Penggabungan sekarang dilakukan
+//! waktu build oleh `scripts/buat_model_gabungan.py` menjadi
+//! `assets/models/merged/*.mergedbin`, dan preset Rendah/Sedang
+//! hanya memuat file itu dengan satu material unlit bersama.
+//! Scene glTF asli tidak pernah disentuh di preset ringan. Merge
+//! runtime di bawah hanya tersisa untuk perpindahan preset
+//! Tinggi -> ringan di tengah sesi.
 
-use bevy::asset::RenderAssetUsages;
+use bevy::asset::{AssetLoader, LoadContext, RenderAssetUsages, io::Reader};
 use bevy::math::Affine3A;
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
@@ -85,8 +97,138 @@ impl LoadPacer {
     }
 }
 
+/// Jalur mesh gabungan waktu-build untuk satu jalur scene glTF.
+/// `models/router-kantor.gltf#Scene0` ->
+/// `models/merged/router-kantor.mergedbin`. Tangan PSX (skinned)
+/// tidak punya versi gabungan: `None`.
+pub fn merged_model_path(scene_path: &str) -> Option<String> {
+    let path = scene_path.split('#').next()?;
+    let file = path.rsplit('/').next()?;
+    let stem = file
+        .strip_suffix(".gltf")
+        .or_else(|| file.strip_suffix(".glb"))?;
+    if stem == "tangan-psx" {
+        return None;
+    }
+    Some(format!("models/merged/{stem}.mergedbin"))
+}
+
+/// Atlas tekstur bersama semua model gabungan (label/panel/muka
+/// perangkat), dibuat waktu build oleh
+/// `scripts/buat_model_gabungan.py`. Satu tekstur 2048 untuk
+/// semua model preset ringan: label tetap terbaca tanpa ratusan
+/// descriptor set yang memfragmentasi pool Vulkan Mali-G52.
+pub const MERGED_ATLAS_PATH: &str = "models/merged/atlas.png";
+
+/// Loader `.mergedbin`: satu mesh vertex-color + UV atlas hasil
+/// gabungan waktu build. Tanpa material/tekstur per primitive,
+/// jadi tidak ada descriptor set per primitive yang bisa
+/// memfragmentasi pool Vulkan Mali-G52.
+#[derive(bevy::reflect::TypePath)]
+pub struct MergedMeshLoader;
+
+impl AssetLoader for MergedMeshLoader {
+    type Asset = Mesh;
+    type Settings = ();
+    type Error = std::io::Error;
+
+    async fn load(
+        &self,
+        reader: &mut dyn Reader,
+        _settings: &(),
+        _load_context: &mut LoadContext<'_>,
+    ) -> Result<Mesh, std::io::Error> {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).await?;
+        parse_merged_mesh(&bytes)
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["mergedbin"]
+    }
+}
+
+/// Parse format .mergedbin v2 (lihat scripts/buat_model_gabungan.py).
+pub fn parse_merged_mesh(bytes: &[u8]) -> Result<Mesh, std::io::Error> {
+    let err = |msg: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, msg.to_string());
+    if bytes.len() < 16 || &bytes[0..4] != b"ITSM" {
+        return Err(err("magic .mergedbin salah"));
+    }
+    let u32_at = |off: usize| u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap());
+    if u32_at(4) != 2 {
+        return Err(err("versi .mergedbin tidak didukung"));
+    }
+    let vertex_count = u32_at(8) as usize;
+    let index_count = u32_at(12) as usize;
+    // Batas waras: model terbesar katalog ~36 ribu vertex.
+    if vertex_count == 0 || vertex_count > MAX_MERGED_VERTICES || index_count == 0 {
+        return Err(err("ukuran .mergedbin tidak masuk akal"));
+    }
+    let expected = 16 + vertex_count * (12 + 12 + 16 + 8) + index_count * 4;
+    if bytes.len() != expected {
+        return Err(err("panjang .mergedbin tidak cocok header"));
+    }
+    let mut off = 16;
+    let mut take_f32 = |n: usize| -> Vec<f32> {
+        let vals: Vec<f32> = bytes[off..off + n * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect();
+        off += n * 4;
+        vals
+    };
+    let pos = take_f32(vertex_count * 3);
+    let nor = take_f32(vertex_count * 3);
+    let col = take_f32(vertex_count * 4);
+    let uv = take_f32(vertex_count * 2);
+    if pos
+        .iter()
+        .chain(&nor)
+        .chain(&col)
+        .chain(&uv)
+        .any(|v| !v.is_finite())
+    {
+        return Err(err("geometri .mergedbin non-finite"));
+    }
+    if uv.iter().any(|v| !(0.0..=1.0).contains(v)) {
+        return Err(err("UV .mergedbin di luar atlas"));
+    }
+    let indices: Vec<u32> = bytes[off..]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| u32::from_le_bytes(*c))
+        .collect();
+    if indices.iter().any(|i| (*i as usize) >= vertex_count) {
+        return Err(err("indeks .mergedbin di luar rentang"));
+    }
+    let positions: Vec<[f32; 3]> = pos.as_chunks::<3>().0.to_vec();
+    let normals: Vec<[f32; 3]> = nor.as_chunks::<3>().0.to_vec();
+    let colors: Vec<[f32; 4]> = col.as_chunks::<4>().0.to_vec();
+    let uvs: Vec<[f32; 2]> = uv.as_chunks::<2>().0.to_vec();
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_indices(Indices::U32(indices));
+    Ok(mesh)
+}
+
 /// Muat model tertunda yang terlihat, satu per jeda, hanya di
 /// shift. Di menu tidak ada model yang dimuat sama sekali.
+///
+/// Preset Rendah/Sedang: muat mesh gabungan waktu-build saja,
+/// scene glTF asli tidak pernah disentuh (bukti panic descriptor
+/// Mali sesudah merge 17 akar walau anak disembunyikan). Tangan
+/// PSX tidak punya versi gabungan: preset Rendah tidak memuatnya
+/// sama sekali, Sedang memuat glB-nya (satu mesh skinned).
+/// Preset Tinggi: scene glTF asli seperti biasa.
 #[allow(clippy::too_many_arguments)]
 pub fn load_deferred_models(
     mut commands: Commands,
@@ -94,8 +236,10 @@ pub fn load_deferred_models(
     state: Res<State<crate::states::GameState>>,
     time: Res<Time>,
     asset_server: Res<AssetServer>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     mut pacer: ResMut<LoadPacer>,
     dir: Option<Res<crate::save::storage::DataDir>>,
+    mut shared_material: Local<Option<Handle<StandardMaterial>>>,
     deferred: Query<(Entity, &DeferredModel, Option<&InheritedVisibility>)>,
 ) {
     if *state.get() != crate::states::GameState::Shift {
@@ -113,10 +257,50 @@ pub fn load_deferred_models(
         if let Some(dir) = &dir {
             crate::save::storage::write_breadcrumb(&dir.0, &format!("memuat model {}", model.0));
         }
-        commands
-            .entity(entity)
-            .remove::<DeferredModel>()
-            .insert(WorldAssetRoot(asset_server.load(model.0.clone())));
+        let merged = if settings.graphics == GraphicsPreset::High {
+            None
+        } else {
+            merged_model_path(&model.0)
+        };
+        match merged {
+            Some(path) => {
+                // Satu material bersama untuk semua model gabungan:
+                // atlas tekstur label/panel + alpha mask agar teks
+                // silkscreen tampil di atas badan perangkat seperti
+                // aslinya. Satu descriptor set untuk semua model,
+                // aman untuk pool Vulkan GPU kelas bawah.
+                let material = shared_material
+                    .get_or_insert_with(|| {
+                        materials.add(StandardMaterial {
+                            base_color: Color::WHITE,
+                            base_color_texture: Some(asset_server.load(MERGED_ATLAS_PATH)),
+                            alpha_mode: AlphaMode::Mask(0.5),
+                            unlit: true,
+                            ..default()
+                        })
+                    })
+                    .clone();
+                commands.entity(entity).remove::<DeferredModel>().insert((
+                    Mesh3d(asset_server.load(path)),
+                    MeshMaterial3d(material),
+                    MergedStatic,
+                ));
+            }
+            None if settings.graphics == GraphicsPreset::Low => {
+                // Hanya tangan PSX yang sampai sini di preset
+                // Rendah: jangan muat glTF sama sekali.
+                commands
+                    .entity(entity)
+                    .remove::<DeferredModel>()
+                    .insert(MergedStatic);
+            }
+            None => {
+                commands
+                    .entity(entity)
+                    .remove::<DeferredModel>()
+                    .insert(WorldAssetRoot(asset_server.load(model.0.clone())));
+            }
+        }
         break; // Satu model per jeda.
     }
 }

@@ -7,6 +7,7 @@ cd "$ROOT"
 export PATH="$HOME/.cargo/bin:$PATH"
 
 python3 scripts/decode_aset.py
+python3 scripts/buat_model_gabungan.py
 
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings

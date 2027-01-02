@@ -554,3 +554,48 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
   GPU dibatasi 2 MB/frame (RenderAssetBytesPerFrame).
 - Belum teruji di HP fisik; hipotesis ini dibuktikan/dibantah
   build Codespace berikutnya dan screenshot Tentang bila crash.
+
+## Panic descriptor lagi sesudah PR #17: gabung waktu build (2 Jan 2027)
+
+- Bukti screenshot Tentang berikutnya: crash tahap "merge selesai
+  17 akar", panic wgpu-hal descriptor.rs:208 yang sama, walau anak
+  asli sudah disembunyikan bukan dibuang. Jadi hipotesis despawn
+  gugur: memuat scene glTF asli sama sekali (30 material/tekstur
+  PBR per model, ratusan descriptor set) sudah memfragmentasi
+  pool Vulkan Mali-G52. Merge runtime tidak bisa menyelamatkan.
+- Perbaikan radikal: penggabungan dipindah ke waktu build
+  (`scripts/buat_model_gabungan.py`, jalan dari build-apk.sh dan
+  test.sh) menjadi `assets/models/merged/*.mergedbin` (60 model,
+  total 31,6 MiB, hanya subset terlihat yang dimuat per sesi).
+  Preset Rendah/Sedang hanya memuat mesh gabungan vertex-color
+  itu dengan satu material unlit bersama; scene glTF asli,
+  material PBR, tekstur, dan sampler-nya tidak pernah disentuh.
+  Tangan PSX skinned: Rendah tidak memuatnya sama sekali, Sedang
+  memuat glB-nya. Preset Tinggi tetap glTF asli.
+- Belum teruji di HP fisik; ini hipotesis berbukti panic dua kali.
+  Bukti berikutnya: build Codespace, main melewati titik crash
+  lama; bila masih crash, screenshot Tentang lagi.
+
+## Atlas bersama preset ringan + kompatibilitas GPU (2 Jan 2027)
+
+- Pengguna menetapkan game harus ringan tanpa mengurangi grafik
+  dan kompatibel berbagai prosesor. Mesh gabungan waktu-build
+  naik format v2 dengan UV: tekstur terbaca (label silkscreen,
+  panel, muka perangkat; UV 0..1) dipacking ke satu atlas
+  2048x2048 bersama (179 tile unik, faktor 0,95, terisi 86%,
+  file 2,0 MiB, ter-decode 16 MiB RGBA). Runtime preset
+  Rendah/Sedang: satu material unlit bersama + atlas itu +
+  alpha mask 0,5, jadi label tampil di atas badan perangkat
+  seperti aslinya dengan satu descriptor set untuk semua model,
+  bukan ratusan yang memfragmentasi pool Vulkan Mali-G52.
+  Tekstur permukaan berulang (UV di luar 0..1) tetap warna
+  rata-rata vertex-color. Shading bakar hemisphere+directional,
+  emissive LED diperkuat 1,6x.
+- Klasifikasi GPU diperluas: Samsung Xclipse (Exynos) dan
+  Mali-Immortalis mulai Sedang; Mali-G68/G77/G78/G710 kelas
+  menengah tidak lagi dihukum Rendah; yang Rendah persis
+  G31/G52/G57/G610/G615, Adreno bawah, PowerVR. Pilihan manual
+  pemain tetap tidak ditimpa.
+- Belum teruji di HP fisik mana pun; VM tidak punya GPU Android.
+  Bukti berikutnya build Codespace di Oppo A58 melewati titik
+  crash lama, FPS counter, dan label terbaca di preset ringan.

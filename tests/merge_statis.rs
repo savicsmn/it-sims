@@ -9,9 +9,9 @@ use bevy::prelude::*;
 
 use it_sims::settings::{GraphicsPreset, Settings};
 use it_sims::world::merge::{
-    DeferredModel, LoadPacer, MergePacer, MergePart, MergeStats, average_texture_color,
-    load_deferred_models, load_interval_secs, merge_interval_secs, merge_parts,
-    merge_static_models,
+    DeferredModel, LoadPacer, MERGED_ATLAS_PATH, MergePacer, MergePart, MergeStats,
+    average_texture_color, load_deferred_models, load_interval_secs, merge_interval_secs,
+    merge_parts, merge_static_models, merged_model_path, parse_merged_mesh,
 };
 
 #[test]
@@ -234,6 +234,10 @@ fn model_tertunda_hanya_dimuat_saat_shift_dan_terlihat() {
         bevy::state::app::StatesPlugin,
     ));
     app.init_asset::<bevy::world_serialization::WorldAsset>();
+    app.init_asset::<Mesh>();
+    app.init_asset::<StandardMaterial>();
+    // Material gabungan memakai atlas tekstur bersama.
+    app.init_asset::<bevy::image::Image>();
     app.insert_resource(Settings::default());
     app.init_resource::<LoadPacer>();
     app.init_state::<it_sims::states::GameState>();
@@ -265,9 +269,15 @@ fn model_tertunda_hanya_dimuat_saat_shift_dan_terlihat() {
         app.world().get::<DeferredModel>(terlihat).is_none(),
         "model terlihat dimuat saat shift"
     );
+    // Preset bawaan Sedang: mesh gabungan waktu-build, scene glTF
+    // asli TIDAK dimuat (panic descriptor Vulkan Mali-G52).
     assert!(
-        app.world().get::<WorldAssetRoot>(terlihat).is_some(),
-        "handle scene terpasang"
+        app.world().get::<Mesh3d>(terlihat).is_some(),
+        "mesh gabungan terpasang"
+    );
+    assert!(
+        app.world().get::<WorldAssetRoot>(terlihat).is_none(),
+        "scene glTF asli tidak disentuh preset ringan"
     );
     assert!(
         app.world().get::<DeferredModel>(tersembunyi).is_some(),
@@ -282,4 +292,57 @@ fn pacing_load_mode_aman_lebih_lambat() {
     assert!(pacer.try_acquire(0.016, true));
     assert!(!pacer.try_acquire(0.016, true));
     assert!(pacer.try_acquire(0.25, true));
+}
+
+#[test]
+fn jalur_model_gabungan_dan_parse_mergedbin() {
+    assert_eq!(
+        merged_model_path("models/router-kantor.gltf#Scene0").as_deref(),
+        Some("models/merged/router-kantor.mergedbin")
+    );
+    assert_eq!(
+        merged_model_path("models/pc-kantor-vinish.glb#Scene0").as_deref(),
+        Some("models/merged/pc-kantor-vinish.mergedbin")
+    );
+    // Tangan skinned tidak punya versi gabungan.
+    assert_eq!(merged_model_path("models/tangan-psx.glb#Scene0"), None);
+
+    assert_eq!(MERGED_ATLAS_PATH, "models/merged/atlas.png");
+
+    // Satu segitiga: header + posisi + normal + warna + UV + indeks.
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"ITSM");
+    for v in [2u32, 3, 3] {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
+        for c in p {
+            bytes.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+    for _ in 0..3 {
+        for c in [0.0f32, 0.0, 1.0] {
+            bytes.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+    for _ in 0..3 {
+        for c in [0.5f32, 0.25, 0.125, 1.0] {
+            bytes.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+    for uv in [[0.1f32, 0.2], [0.3, 0.2], [0.1, 0.4]] {
+        for c in uv {
+            bytes.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+    for i in [0u32, 1, 2] {
+        bytes.extend_from_slice(&i.to_le_bytes());
+    }
+    let mesh = parse_merged_mesh(&bytes).expect("mergedbin valid harus terparse");
+    assert_eq!(mesh.indices().map(|i| i.len()), Some(3));
+    // UV atlas ikut terparse agar label/panel tampil di preset ringan.
+    assert!(mesh.attribute(Mesh::ATTRIBUTE_UV_0).is_some());
+    // Data rusak ditolak, bukan panic.
+    assert!(parse_merged_mesh(&bytes[..20]).is_err());
+    assert!(parse_merged_mesh(b"bukan mergedbin sama sekali.....").is_err());
 }
