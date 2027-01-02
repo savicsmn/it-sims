@@ -39,6 +39,10 @@ fi
 
 python3 scripts/decode_aset.py
 python3 scripts/optimasi_aset_mobile.py
+# Mesh gabungan waktu-build untuk preset Rendah/Sedang: runtime
+# tidak memuat scene glTF asli sama sekali di preset ringan
+# (panic descriptor Vulkan Mali-G52).
+python3 scripts/buat_model_gabungan.py
 
 MODE="${1:-debug}"
 if [ "$MODE" = "release" ]; then
