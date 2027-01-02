@@ -335,6 +335,36 @@ impl Settings {
         self.graphics != GraphicsPreset::High || self.weak_gpu || self.crash_safe_mode
     }
 
+    /// Texture target render 3D tetap seumur sesi: tidak pernah
+    /// di-resize, resolusi dinamis tidak berlaku.
+    ///
+    /// Bukti screenshot crash sesudah PR #20: tahap "resize
+    /// render target 304x216 -> 720x324" + panic descriptor
+    /// Vulkan yang sama. Resize `Image` membebaskan tekstur +
+    /// depth + descriptor set lama lalu mengalokasi baru;
+    /// di driver Mali-G52 alokasi sesudah pembebasan itu
+    /// membalas `VK_ERROR_FRAGMENTED_POOL` dan wgpu panic.
+    /// Rem jeda/stabil tidak cukup: satu resize saja sudah
+    /// bisa jadi pemicunya. Jadi di GPU kelas bawah / mode
+    /// aman ukuran target dipilih sekali saat startup dari
+    /// skala preset dan tidak disentuh lagi; ganti preset
+    /// manual/auto-turun baru mengubah ukuran pada startup
+    /// berikutnya.
+    pub fn fixed_render_target(&self) -> bool {
+        self.weak_gpu || self.crash_safe_mode
+    }
+
+    /// Skala render efektif memperhitungkan target tetap:
+    /// jalur tetap memakai skala preset apa adanya, faktor
+    /// resolusi dinamis diabaikan.
+    pub fn effective_render_scale(&self, dynamic: &DynamicResolution) -> f32 {
+        if self.fixed_render_target() {
+            self.graphics.render_scale()
+        } else {
+            dynamic.effective_scale(self.graphics)
+        }
+    }
+
     pub fn bump_sensitivity(&mut self, delta: f32) {
         self.sensitivity = (self.sensitivity + delta).clamp(0.3, 2.0);
     }
@@ -441,6 +471,29 @@ pub fn render_target_size(window: &Window, preset: GraphicsPreset) -> (u32, u32)
         window.physical_height(),
         preset.render_scale(),
     )
+}
+
+/// Ukuran texture target saat startup, dipilih sekali.
+///
+/// Window fisik yang masuk akal dipakai apa adanya. Bila window
+/// masih transien (Android sebelum fullscreen/orientasi stabil),
+/// jalur target tetap memakai asumsi layar HP 1920x1080 agar
+/// target awalnya masuk akal (Rendah 960x540, Sedang 1248x702)
+/// karena tidak akan pernah di-resize mengejar ukuran asli;
+/// jalur biasa memakai 1280x720 dan resize menyusul lewat
+/// gerbang stabil.
+pub fn initial_render_target_size(
+    window_physical: Option<(u32, u32)>,
+    settings: &Settings,
+) -> (u32, u32) {
+    let (win_w, win_h) = window_physical
+        .filter(|(w, h)| plausible_window_size(*w, *h))
+        .unwrap_or(if settings.fixed_render_target() {
+            (1920, 1080)
+        } else {
+            (1280, 720)
+        });
+    scaled_render_size(win_w, win_h, settings.graphics.render_scale())
 }
 
 /// Jeda minimum antar resize texture target render (detik).
@@ -562,10 +615,18 @@ pub fn apply_render_target(
     let Ok(mut target) = cameras.single_mut() else {
         return;
     };
-    let scale = dynamic.effective_scale(settings.graphics);
+    let scale = settings.effective_render_scale(&dynamic);
     let scaled = scale < 1.0;
 
-    if scaled && let Ok(window) = windows.single() {
+    // GPU kelas bawah / mode aman: texture target tidak pernah
+    // di-resize seumur sesi. Satu resize saja membebaskan +
+    // mengalokasi ulang tekstur/depth/descriptor dan terbukti
+    // panic fragmentasi pool di Mali-G52 (screenshot tahap
+    // resize 304x216 -> 720x324 sesudah PR #20).
+    if scaled
+        && !settings.fixed_render_target()
+        && let Ok(window) = windows.single()
+    {
         let (width, height) =
             scaled_render_size(window.physical_width(), window.physical_height(), scale);
         let Some(old_size) = images
@@ -837,7 +898,10 @@ fn dynamic_resolution_system(
     phase: Res<State<crate::states::ShiftPhase>>,
     mut dynamic: ResMut<DynamicResolution>,
 ) {
-    let active = crate::world::world_render_active(*state.get(), *phase.get());
+    // Target tetap (GPU lemah/mode aman): resolusi dinamis mati
+    // total, faktor tidak pernah berubah dan tidak dipakai.
+    let active = !settings.fixed_render_target()
+        && crate::world::world_render_active(*state.get(), *phase.get());
     dynamic.observe(time.delta_secs(), settings.graphics, active);
 }
 
@@ -1019,7 +1083,14 @@ pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Settings>()
+        // Ukuran shadow map awal langsung yang ringan: bawaan
+        // Bevy lebih besar, dan apply_graphics_settings frame
+        // pertama akan mengecilkan = alokasi ulang tekstur +
+        // descriptor sebelum shift mulai. Preset Tinggi (GPU
+        // kuat) tetap menaikkannya sekali lewat apply.
+        app.insert_resource(DirectionalLightShadowMap { size: 512 })
+            .insert_resource(PointLightShadowMap { size: 256 })
+            .init_resource::<Settings>()
             .init_resource::<AutoDowngrade>()
             .init_resource::<DynamicResolution>()
             .init_resource::<WorldRenderTarget>()

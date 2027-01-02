@@ -695,3 +695,35 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
   normal lalu buka lagi, masuk shift melewati resize dan muat
   model, catat FPS counter. Bila masih crash, screenshot
   Tentang bagian Crash terakhir wajib.
+
+## Resize render target panic descriptor (2 Jan 2027, sesudah PR #20)
+
+- Bukti screenshot crash terbaru: tahap yang sama "resize
+  render target 304x216 -> 720x324", tetapi panic-nya kembali
+  wgpu-hal vulkan descriptor.rs:208 unreachable
+  (VK_ERROR_FRAGMENTED_POOL di Mali-G52). Jadi resize texture
+  target itu sendiri pemicunya: membebaskan tekstur + depth +
+  descriptor set lama lalu mengalokasi baru memfragmentasi
+  pool driver. Rem jeda 10 detik + kandidat stabil 1 detik
+  tidak cukup; satu resize saja bisa panic.
+- Perbaikan: GPU kelas bawah / mode aman memakai texture
+  target tetap seumur sesi (`fixed_render_target`). Ukuran
+  dipilih sekali saat startup dari skala preset (window fisik
+  masuk akal, selain itu asumsi layar HP 1920x1080: Rendah
+  960x540, Sedang 1248x702) dan tidak pernah di-resize.
+  Resolusi dinamis mati total di jalur ini; ganti preset
+  manual/auto-turun baru mengubah ukuran target pada startup
+  berikutnya. Jalur GPU kuat tetap resolusi dinamis + resize
+  bergerbang seperti sebelumnya.
+- Churn descriptor lain yang ikut dimatikan: kamera pemain
+  di-spawn Msaa::Off (bawaan Camera3d Sample4 dialokasi lalu
+  dibebaskan frame pertama di preset ringan), dan resource
+  shadow map diinisialisasi langsung 512/256 (bawaan Bevy
+  lebih besar lalu dikecilkan frame pertama). Atlas model
+  gabungan satu material bersama dan ikon preload 8 handle
+  dipertahankan seumur sesi; kabel hanya di-spawn saat
+  startup. Audit: tidak ada resize Image lain di produksi.
+- Belum teruji di HP fisik; hipotesis berbukti screenshot.
+  Bukti berikutnya: build Codespace, main melewati titik
+  resize lama tanpa breadcrumb resize baru, catat FPS.
+  Bila masih crash, screenshot Tentang bagian Crash terakhir.

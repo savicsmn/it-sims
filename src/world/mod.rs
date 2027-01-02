@@ -19,7 +19,7 @@ use crate::devices::spawn::spawn_led;
 use crate::player::controller::Player;
 use crate::settings::{
     PlayerRenderCamera, Settings, WorldPreview, WorldRenderTarget, WorldUiCamera,
-    load_settings_startup, plausible_window_size, scaled_render_size,
+    initial_render_target_size, load_settings_startup,
 };
 use bevy::ui::IsDefaultUiCamera;
 
@@ -433,15 +433,14 @@ fn setup_world(
     // alokasi/bebas tekstur + descriptor yang tidak perlu.
     // Ukuran transien Android sebelum fullscreen/orientasi
     // stabil (bukti target awal 304x216) tidak dijadikan dasar
-    // alokasi; pakai fallback landscape masuk akal, resize ke
-    // ukuran asli menunggu kandidat stabil di apply_render_target.
-    let (win_w, win_h) = windows
+    // alokasi. GPU lemah/mode aman: ukuran ini tetap seumur
+    // sesi (resize texture target terbukti panic descriptor
+    // Mali-G52), jadi fallback-nya asumsi layar HP masuk akal.
+    let window_physical = windows
         .single()
         .map(|w| (w.physical_width(), w.physical_height()))
-        .ok()
-        .filter(|(w, h)| plausible_window_size(*w, *h))
-        .unwrap_or((1280, 720));
-    let (target_w, target_h) = scaled_render_size(win_w, win_h, settings.graphics.render_scale());
+        .ok();
+    let (target_w, target_h) = initial_render_target_size(window_physical, &settings);
     let target_image =
         Image::new_target_texture(target_w, target_h, TextureFormat::Rgba8UnormSrgb, None);
     let target_handle = images.add(target_image);
@@ -494,6 +493,12 @@ fn setup_world(
                 ..default()
             },
             RenderTarget::Image(target_handle.into()),
+            // MSAA mati sejak spawn: bawaan Camera3d Sample4 akan
+            // dialokasi lalu dibebaskan apply_graphics_settings
+            // frame pertama di preset Rendah/Sedang (churn
+            // tekstur/descriptor yang sama kelasnya dengan panic
+            // Mali). Preset Tinggi menaikkannya sekali lewat apply.
+            Msaa::Off,
             // Tanpa komponen FXAA: fxaa_enabled() selalu false di
             // semua preset, komponen mati tetap bisa mengalokasi
             // pipeline/pass fullscreen di driver HP lemah.

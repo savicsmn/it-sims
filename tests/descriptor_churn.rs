@@ -112,6 +112,107 @@ fn resize_menunggu_ukuran_stabil_dan_window_masuk_akal() {
 }
 
 #[test]
+fn target_tetap_gpu_lemah_tidak_pernah_resize() {
+    use bevy::camera::RenderTarget;
+    use bevy::prelude::*;
+    use bevy::render::render_resource::TextureFormat;
+    use bevy::window::{PrimaryWindow, WindowResolution};
+    use it_sims::settings::{
+        DynamicResolution, PlayerRenderCamera, Settings, WorldPreview, WorldRenderTarget,
+        WorldUiCamera, apply_render_target, initial_render_target_size,
+    };
+
+    // Ukuran awal jalur tetap masuk akal walau window transien.
+    let weak_low = Settings {
+        graphics: GraphicsPreset::Low,
+        weak_gpu: true,
+        ..Default::default()
+    };
+    assert!(weak_low.fixed_render_target());
+    assert_eq!(
+        initial_render_target_size(Some((608, 432)), &weak_low),
+        (960, 540)
+    );
+    assert_eq!(
+        initial_render_target_size(Some((2400, 1080)), &weak_low),
+        (1200, 540)
+    );
+    // Faktor resolusi dinamis diabaikan jalur tetap.
+    let mut dynamic = DynamicResolution::default();
+    dynamic.set_factor(0.60);
+    assert_eq!(weak_low.effective_render_scale(&dynamic), 0.50);
+
+    // Bukti screenshot sesudah PR #20: resize 304x216 -> 720x324
+    // panic descriptor. Di GPU lemah resize itu tidak boleh
+    // terjadi sama sekali, berapa lama pun kandidat stabil dan
+    // seberapa jauh window/faktor dinamis berubah.
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins.build().disable::<bevy::time::TimePlugin>());
+    app.init_resource::<Assets<Image>>();
+    app.insert_resource(weak_low);
+    app.insert_resource(WorldRenderTarget::default());
+    app.insert_resource(dynamic);
+    app.insert_resource(Time::<()>::default());
+    let window = app
+        .world_mut()
+        .spawn((
+            Window {
+                resolution: WindowResolution::new(2400, 1080),
+                focused: true,
+                ..default()
+            },
+            PrimaryWindow,
+        ))
+        .id();
+    let handle = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::new_target_texture(
+            960,
+            540,
+            TextureFormat::Rgba8UnormSrgb,
+            None,
+        ));
+    app.world_mut().resource_mut::<WorldRenderTarget>().image = Some(handle.clone());
+    app.world_mut().spawn((
+        Camera::default(),
+        RenderTarget::Window(bevy::window::WindowRef::Primary),
+        PlayerRenderCamera,
+    ));
+    app.world_mut().spawn((
+        Node::default(),
+        ImageNode::new(handle.clone()),
+        WorldPreview,
+    ));
+    app.world_mut().spawn((Camera::default(), WorldUiCamera));
+    app.add_systems(Update, apply_render_target);
+
+    for secs in [2, 30, 120] {
+        app.update();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs(secs));
+        app.update();
+        let images = app.world().resource::<Assets<Image>>();
+        let image = images.get(&handle).unwrap();
+        assert_eq!((image.width(), image.height()), (960, 540));
+    }
+    // Window berubah ukuran pun target tetap.
+    app.world_mut()
+        .get_mut::<Window>(window)
+        .unwrap()
+        .resolution = WindowResolution::new(1600, 720);
+    app.update();
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs(120));
+    app.update();
+    let images = app.world().resource::<Assets<Image>>();
+    let image = images.get(&handle).unwrap();
+    assert_eq!((image.width(), image.height()), (960, 540));
+}
+
+#[test]
 fn event_loop_hanya_diklaim_sekali_seumur_proses() {
     use std::sync::atomic::AtomicBool;
     let started = AtomicBool::new(false);
