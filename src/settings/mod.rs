@@ -74,7 +74,13 @@ impl GraphicsPreset {
 
     pub const fn shadow_map_size(self) -> usize {
         match self {
-            Self::Low => 256,
+            // Rendah = Sedang: auto-turun Sedang -> Rendah tidak
+            // boleh mengalokasi ulang shadow map di tengah shift.
+            // Alokasi/bebas tekstur + descriptor beruntun adalah
+            // kelas pemicu fragmentasi pool Vulkan Mali-G52 yang
+            // sama dengan panic descriptor.rs:208. Bayangan sendiri
+            // hanya aktif di Tinggi; ukuran ini hanya alokasi awal.
+            Self::Low => 512,
             Self::Medium => 512,
             Self::High => 2048,
         }
@@ -279,6 +285,14 @@ pub struct Settings {
     /// pilihan preset manual pemain mematikannya.
     #[serde(default)]
     pub crash_safe_mode: bool,
+    /// GPU kelas bawah terdeteksi (Mali-G52 dan sekelasnya):
+    /// preset Tinggi dilarang persisten karena jalur glTF asli
+    /// preset Tinggi memfragmentasi pool descriptor Vulkan
+    /// driver-nya (panic descriptor.rs:208, bukti screenshot
+    /// crash tahap memuat models/kursi-noc.gltf). Diisi ulang
+    /// tiap startup dari nama adapter, bukan sekali saja.
+    #[serde(default)]
+    pub weak_gpu: bool,
 }
 
 impl Default for Settings {
@@ -293,6 +307,7 @@ impl Default for Settings {
             show_fps: true,
             graphics_auto_applied: false,
             crash_safe_mode: false,
+            weak_gpu: false,
         }
     }
 }
@@ -300,10 +315,24 @@ impl Default for Settings {
 impl Settings {
     pub fn cycle_graphics(&mut self) {
         self.graphics = self.graphics.next();
+        // GPU kelas bawah tidak boleh masuk Tinggi sama sekali:
+        // Tinggi memuat scene glTF asli yang terbukti panic
+        // descriptor di Mali-G52. Siklusnya Rendah <-> Sedang.
+        if self.weak_gpu && self.graphics == GraphicsPreset::High {
+            self.graphics = GraphicsPreset::Low;
+        }
         // Pilihan manual pemain tidak boleh ditimpa auto-preset,
         // dan keluar dari mode aman agresif atas keputusannya.
+        // weak_gpu sendiri tidak pernah dimatikan manual.
         self.graphics_auto_applied = true;
         self.crash_safe_mode = false;
+    }
+
+    /// Apakah jalur model gabungan wajib dipakai (tidak pernah
+    /// scene glTF asli): preset bukan Tinggi, GPU kelas bawah,
+    /// atau mode aman sesudah crash.
+    pub fn merged_models_only(&self) -> bool {
+        self.graphics != GraphicsPreset::High || self.weak_gpu || self.crash_safe_mode
     }
 
     pub fn bump_sensitivity(&mut self, delta: f32) {
@@ -370,6 +399,43 @@ pub fn render_target_size(window: &Window, preset: GraphicsPreset) -> (u32, u32)
     )
 }
 
+/// Jeda minimum antar resize texture target render (detik).
+pub const RENDER_TARGET_RESIZE_MIN_SECS: f32 = 10.0;
+
+/// Apakah resize texture target layak dilakukan sekarang.
+///
+/// Resize `Image` membebaskan tekstur GPU + depth texture +
+/// descriptor set lama dan mengalokasi yang baru. Resolusi
+/// dinamis mengubah faktor tiap jendela 1,5 detik, jadi tanpa
+/// rem ini shift di HP lemah me-resize render target beruntun
+/// persis saat FPS rendah: churn alokasi/bebas yang sama kelasnya
+/// dengan fragmentasi pool descriptor Vulkan Mali-G52
+/// (panic descriptor.rs:208). Resize hanya bila ukuran berubah
+/// cukup besar (>= 8% salah satu sisi) dan jeda minimum lewat.
+pub fn render_target_resize_due(
+    old: (u32, u32),
+    new: (u32, u32),
+    secs_since_last_resize: f32,
+) -> bool {
+    if old == new || old.0 == 0 || old.1 == 0 {
+        return old != new;
+    }
+    // Aspek berubah (rotasi/resize window) harus langsung
+    // menyesuaikan; yang direm hanya perubahan skala se-aspek
+    // dari resolusi dinamis.
+    let old_aspect = old.0 as f32 / old.1 as f32;
+    let new_aspect = new.0 as f32 / new.1 as f32;
+    if (new_aspect - old_aspect).abs() / old_aspect >= 0.02 {
+        return true;
+    }
+    if secs_since_last_resize < RENDER_TARGET_RESIZE_MIN_SECS {
+        return false;
+    }
+    let dw = (new.0 as f32 - old.0 as f32).abs() / old.0 as f32;
+    let dh = (new.1 as f32 - old.1 as f32).abs() / old.1 as f32;
+    dw >= 0.08 || dh >= 0.08
+}
+
 /// Pasang/hapus texture target kamera 3D sesuai skala render preset.
 /// Saat skala < 1.0 (Rendah 0.75x), kamera 3D menggambar ke texture kecil dan
 /// node [`WorldPreview`] menampilkannya fullscreen. Saat skala 1.0, kamera 3D
@@ -384,6 +450,9 @@ pub fn apply_render_target(
     mut previews: Query<&mut Node, With<WorldPreview>>,
     mut cameras: Query<&mut RenderTarget, With<PlayerRenderCamera>>,
     mut ui_cameras: Query<&mut Camera, (With<WorldUiCamera>, Without<PlayerRenderCamera>)>,
+    time: Res<Time>,
+    dir: Option<Res<DataDir>>,
+    mut last_resize_secs: Local<Option<f32>>,
 ) {
     let Some(handle) = render_target.image.clone() else {
         return;
@@ -397,15 +466,33 @@ pub fn apply_render_target(
     if scaled && let Ok(window) = windows.single() {
         let (width, height) =
             scaled_render_size(window.physical_width(), window.physical_height(), scale);
-        let needs_resize = images
+        let old_size = images
             .get(&handle)
-            .is_some_and(|image| image.width() != width || image.height() != height);
-        if needs_resize && let Some(mut image) = images.get_mut(&handle) {
+            .map(|image| (image.width(), image.height()))
+            .unwrap_or((0, 0));
+        // Resize pertama sesi selalu boleh (ukuran awal salah);
+        // rem jeda hanya untuk resize berikutnya.
+        let secs_since = last_resize_secs
+            .map(|last| time.elapsed_secs() - last)
+            .unwrap_or(f32::INFINITY);
+        if render_target_resize_due(old_size, (width, height), secs_since)
+            && let Some(mut image) = images.get_mut(&handle)
+        {
+            if let Some(dir) = &dir {
+                crate::save::storage::write_breadcrumb(
+                    &dir.0,
+                    &format!(
+                        "resize render target {}x{} -> {}x{}",
+                        old_size.0, old_size.1, width, height
+                    ),
+                );
+            }
             image.resize(Extent3d {
                 width,
                 height,
                 depth_or_array_layers: 1,
             });
+            *last_resize_secs = Some(time.elapsed_secs());
         }
     }
 
@@ -475,8 +562,10 @@ pub fn apply_graphics_settings(
     if shadow_maps.size != size {
         shadow_maps.size = size;
     }
-    if point_shadow_maps.size != size.min(1024) {
-        point_shadow_maps.size = size.min(1024);
+    // Tetap 256 di semua preset ringan: ganti ukuran shadow map
+    // = alokasi ulang tekstur/descriptor di tengah shift.
+    if point_shadow_maps.size != 256 {
+        point_shadow_maps.size = 256;
     }
     global_volume.volume = Volume::Linear(settings.effective_volume());
 
@@ -618,6 +707,10 @@ fn auto_downgrade_system(
     ) else {
         return;
     };
+    crate::save::storage::write_breadcrumb(
+        &dir.0,
+        &format!("auto-turun preset grafik ke {lower:?}"),
+    );
     settings.graphics = lower;
     persist_settings(&settings, &dir);
     if let Some(mut toast) = toast {
@@ -756,30 +849,63 @@ fn load_settings_startup(
     locale.set_lang(settings.lang);
 }
 
-/// Terapkan preset aman berdasarkan GPU sekali saja, sesudah
-/// adapter render diketahui. Mali-G52/Adreno bawah mulai di
-/// Rendah; pilihan manual pemain sesudahnya tidak ditimpa.
+/// Tegakkan keamanan GPU kelas bawah pada pengaturan tersimpan.
+/// Kembalikan true bila ada yang berubah (perlu disimpan).
+///
+/// Bukti screenshot crash sesudah PR #18: tahap "memuat model
+/// models/kursi-noc.gltf#Scene0" + panic descriptor yang sama.
+/// Jalur itu persis preset Tinggi tersimpan: hanya Tinggi yang
+/// memuat scene glTF asli, Rendah/Sedang memuat .mergedbin.
+/// Auto-preset lama hanya jalan sekali (`graphics_auto_applied`),
+/// jadi preset Tinggi manual/file lama tidak pernah dikoreksi.
+/// Sekarang tiap startup: GPU kelas bawah ditandai `weak_gpu`,
+/// preset Tinggi diturunkan ke Rendah + mode aman, dan siklus
+/// manual tidak bisa masuk Tinggi lagi (lihat cycle_graphics).
+pub fn enforce_weak_gpu_safety(settings: &mut Settings, class: GpuClass) -> bool {
+    let weak = class.recommended_preset() == GraphicsPreset::Low;
+    let mut changed = false;
+    if settings.weak_gpu != weak {
+        settings.weak_gpu = weak;
+        changed = true;
+    }
+    if !settings.graphics_auto_applied {
+        settings.graphics = class.recommended_preset();
+        settings.graphics_auto_applied = true;
+        if weak {
+            settings.crash_safe_mode = true;
+        }
+        changed = true;
+    } else if weak && settings.graphics == GraphicsPreset::High {
+        settings.graphics = GraphicsPreset::Low;
+        settings.crash_safe_mode = true;
+        changed = true;
+    }
+    changed
+}
+
+/// Terapkan preset aman berdasarkan GPU sesudah adapter render
+/// diketahui, dan tegakkan larangan preset Tinggi di GPU kelas
+/// bawah pada SETIAP startup (bukan sekali saja).
 fn apply_gpu_preset_once(
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
     mut settings: ResMut<Settings>,
     dir: Res<DataDir>,
+    mut done: Local<bool>,
 ) {
-    if settings.graphics_auto_applied {
+    if *done {
         return;
     }
     let Some(adapter) = adapter else {
         return;
     };
+    *done = true;
     let class = classify_gpu(&adapter.name);
-    settings.graphics = class.recommended_preset();
-    settings.graphics_auto_applied = true;
-    if settings.graphics == GraphicsPreset::Low {
-        settings.crash_safe_mode = true;
+    if enforce_weak_gpu_safety(&mut settings, class) {
+        persist_settings(&settings, &dir);
     }
-    persist_settings(&settings, &dir);
     info!(
-        "GPU {} ({:?}, backend {:?}): preset awal {:?}",
-        adapter.name, class, adapter.backend, settings.graphics
+        "GPU {} ({:?}, backend {:?}): preset {:?}, weak_gpu {}",
+        adapter.name, class, adapter.backend, settings.graphics, settings.weak_gpu
     );
 }
 

@@ -124,9 +124,11 @@ fn apply_graphics_settings_updates_runtime_resources() {
     app.update();
     let cascade = app.world().get::<CascadeShadowConfig>(dir_light).unwrap();
     assert_eq!(cascade.bounds.len(), 1);
+    // Rendah = Sedang 512: auto-turun tidak mengalokasi ulang
+    // shadow map (churn descriptor Vulkan Mali).
     assert_eq!(
         app.world().resource::<DirectionalLightShadowMap>().size,
-        256
+        512
     );
     assert!(
         !app.world()
@@ -259,7 +261,8 @@ fn apply_render_target_switches_target_and_preview_size() {
         ClearColorConfig::Default
     ));
 
-    // Resize window saat preset Rendah: texture ikut menyesuaikan.
+    // Resize window saat preset Rendah: texture ikut menyesuaikan
+    // sesudah jeda rem resize (churn descriptor Vulkan Mali).
     app.world_mut()
         .get_mut::<Window>(window)
         .unwrap()
@@ -271,13 +274,14 @@ fn apply_render_target_switches_target_and_preview_size() {
         assert_eq!((image.width(), image.height()), (400, 300));
     }
 
-    // Preset Sedang: render 0,85x ke texture, preview tetap tampil.
+    // Preset Sedang: resize se-aspek direm jeda minimum (churn
+    // descriptor), ukuran texture belum berubah seketika.
     app.world_mut().resource_mut::<Settings>().graphics = GraphicsPreset::Medium;
     app.update();
     {
         let images = app.world().resource::<Assets<Image>>();
         let image = images.get(&handle).unwrap();
-        assert_eq!((image.width(), image.height()), (520, 390));
+        assert_eq!((image.width(), image.height()), (400, 300));
     }
     assert!(matches!(
         app.world().get::<RenderTarget>(camera).unwrap(),

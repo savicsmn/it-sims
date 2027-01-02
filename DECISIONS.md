@@ -599,3 +599,61 @@ Dari `docs/SPESIFIKASI-AI.md` Bagian 20, pakai default sementara berikut sampai 
 - Belum teruji di HP fisik mana pun; VM tidak punya GPU Android.
   Bukti berikutnya build Codespace di Oppo A58 melewati titik
   crash lama, FPS counter, dan label terbaca di preset ringan.
+
+## Masih force close sesudah PR #18: churn alokasi GPU (2 Jan 2027)
+
+- Bukti: pengguna sudah mencoba build sesudah PR #18 (atlas
+  bersama preset ringan) ter-merge main dan game masih force
+  close di Oppo A58. Panic/tahap barunya belum diketahui;
+  screenshot menu Tentang crash terakhir dibutuhkan bila berubah.
+- Audit jalur tersisa menemukan churn alokasi/bebas tekstur +
+  descriptor selain model glTF: (1) resolusi dinamis me-resize
+  texture target render tiap faktor berubah (jendela 1,5 detik),
+  membebaskan tekstur + depth + descriptor lama beruntun persis
+  saat FPS rendah; target awal juga 1280x720 lalu di-resize ke
+  resolusi HP frame pertama. (2) Auto-turun Sedang -> Rendah
+  mengganti ukuran shadow map directional 512 -> 256 dan point
+  shadow map, alokasi ulang di tengah shift. (3) Tangan PSX glB
+  skinned + dua klip animasi masih dimuat di Sedang, satu-satunya
+  scene glTF tersisa di preset ringan. (4) 19 ikon PNG di-preload
+  bersamaan saat startup. (5) Komponen FXAA mati tetap terpasang
+  di kamera. Material ruangan/UI dan lampu/bayangan preset
+  ringan sudah bersama/terbatas; audio sintesis kecil.
+- Perbaikan batch: resize render target direm (jeda minimum
+  10 detik + perubahan ukuran >= 8%), ukuran awal dari window
+  fisik, shadow map Rendah = Sedang 512 dan point tetap 256,
+  tangan tidak dimuat di mode aman crash, preload ikon tinggal
+  logo + desktop (8), komponen FXAA dihapus, pacing load model
+  diperlambat (0,10 dtk, mode aman 0,35 dtk), breadcrumb tahap
+  resize render target dan auto-turun preset ditambah agar
+  screenshot Tentang berikutnya menunjuk tahap persisnya.
+- Belum teruji di HP fisik; VM tidak punya GPU Mali-G52, ini
+  hipotesis batch, bukan klaim sembuh. Bukti berikutnya build
+  Codespace di Oppo A58; bila masih crash, screenshot menu
+  Tentang bagian Crash terakhir wajib untuk panic/tahap baru.
+
+## Jalur glTF kursi-noc terbukti: preset Tinggi tersimpan (2 Jan 2027)
+
+- Bukti screenshot crash terbaru: tahap "memuat model
+  models/kursi-noc.gltf#Scene0", panic descriptor.rs:208 sama.
+  Jalur persisnya: `load_deferred_models` hanya memuat scene
+  glTF asli bila preset Tinggi; Rendah/Sedang memuat
+  kursi-noc.mergedbin (terverifikasi ada). Jadi preset Tinggi
+  tersimpan di HP pengguna, dan auto-preset GPU lama hanya
+  jalan sekali (`graphics_auto_applied`) sehingga tidak pernah
+  mengoreksinya. Bukan fallback mergedbin gagal dan bukan spawn
+  ruangan memakai glTF langsung (semua DeferredModel).
+- Perbaikan: `weak_gpu` persisten diisi ulang tiap startup dari
+  nama adapter; GPU kelas bawah (Mali-G52 sekelasnya) preset
+  Tinggi tersimpan diturunkan ke Rendah + mode aman, siklus
+  manual Rendah <-> Sedang tidak bisa masuk Tinggi, dan jalur
+  load model pertahanan berlapis tidak pernah memuat glTF asli
+  bila weak_gpu/mode aman apa pun preset tersimpan. Breadcrumb
+  membedakan "memuat model gabungan ..." vs "memuat glTF asli
+  ... (preset Tinggi)" vs "lewati glTF ... (GPU lemah)".
+  Script model gabungan gagal keras bila mergedbin/atlas
+  hilang atau kosong, karena runtime GPU lemah tidak punya
+  fallback glTF.
+- Belum teruji di HP fisik. Bukti berikutnya: build Codespace,
+  buka game (preset harus turun sendiri), main melewati muat
+  kursi-noc; bila masih crash screenshot Tentang lagi.

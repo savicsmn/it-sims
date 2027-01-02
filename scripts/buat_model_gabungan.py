@@ -450,7 +450,20 @@ def main():
             fh.write(struct.pack(f"<{len(indices)}I", *indices))
         total_bytes += os.path.getsize(out_path)
         count += 1
-    atlas_bytes = os.path.getsize(os.path.join(OUT, "atlas.png"))
+    # Mergedbin wajib ada untuk SETIAP model: runtime GPU lemah
+    # tidak punya fallback glTF asli, file hilang = model kosong
+    # atau jalur berbahaya. Gagal keras di build, bukan di HP.
+    missing = [name for name in model_files
+               if not os.path.isfile(os.path.join(
+                   OUT, name.rsplit(".", 1)[0] + ".mergedbin"))
+               or os.path.getsize(os.path.join(
+                   OUT, name.rsplit(".", 1)[0] + ".mergedbin")) == 0]
+    if missing or count != len(model_files):
+        raise ValueError(f"mergedbin wajib hilang/kosong: {missing}")
+    atlas_path = os.path.join(OUT, "atlas.png")
+    if not os.path.isfile(atlas_path) or os.path.getsize(atlas_path) == 0:
+        raise ValueError("atlas.png wajib ada dan tidak kosong")
+    atlas_bytes = os.path.getsize(atlas_path)
     print(f"[model-gabungan] {count} model, total {total_bytes / 1048576:.1f} MiB "
           f"di assets/models/merged/; atlas {tiles} tile faktor {factor:.2f} "
           f"terisi {occupancy:.0%}, file {atlas_bytes / 1048576:.1f} MiB, "
